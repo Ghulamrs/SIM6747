@@ -1,7 +1,7 @@
-©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.8
-Release seal, version 1.8, sealed 19-10-2026
+©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.9
+Release seal, version 1.9, sealed 19-10-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 39 files, seal C6239CDE
+CRC32  size  file - 39 files, seal A48A987F
 ------------------------------------------------------------------
 9AA54531     34689  src/Asm.cpp
 7E57EAB1       993  src/Asm.h
@@ -28,8 +28,8 @@ FDDC9062     15682  src/C6xServe.cpp
 178238A7       125  src/C6xServe.h
 33C58A26     37079  src/Cpu.cpp
 5FC5110E      7991  src/Cpu.h
-31CF9DE7     47962  src/Debug.cpp
-7D388D81      5927  src/Debug.h
+8AC4425E     48789  src/Debug.cpp
+E15735A7      6802  src/Debug.h
 068265E5      1912  src/DebugC6x.cpp
 191DBEFF       770  src/DebugC6x.h
 7593085D     11228  src/DebugImage.cpp
@@ -41,6 +41,6 @@ A9171E21      2114  src/Isa.h
 82C1DAAD      3582  src/Program.h
 6B4FBCC9     81333  src/Runtime.cpp
 23AFC0A2      4947  src/Runtime.h
-C1C061E6      8270  src/main.cpp
+466BB853      8270  src/main.cpp
 ------------------------------------------------------------------
 Sealed on 19-10-2026

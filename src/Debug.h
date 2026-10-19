@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,17 @@ public:
     virtual std::string programName() const = 0;
     virtual uint32_t pc() const = 0;
     virtual void step() = 0;                  // one execute packet, or one native library call
+    // Run until the program counter reaches one of stops - before the packet there issues - or the program
+    // ends: true when it stopped at one. It moves at least one packet. The default steps; a target with
+    // hardware breakpoints (core6x-load's BoardMachine, on the board) runs to them instead.
+    virtual bool runUntil(const std::set<uint32_t> &stops) {
+        do step(); while (!ended() && stops.count(pc()) == 0);
+        return !ended();
+    }
+    // Whether run and continue go by runUntil - to the breakpoints and to the return addresses of the frames
+    // the shell knows - instead of a packet at a time. A function entered on the way and not yet left is then
+    // not on the shell's stack (its frames come from stepping). False here: every packet stepped, every frame kept.
+    virtual bool runsToBreakpoints() const { return false; }
     virtual bool ended() const = 0;           // the program has exited
     virtual int status() const = 0;           // its exit status, once ended
     virtual void finish() = 0;                // once ended: what runs after main (atexit handlers)

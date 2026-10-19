@@ -176,6 +176,24 @@ void Session::exited() {
 }
 
 void Session::go(Mode mode) {
+    // A target that runs to its breakpoints (Machine::runsToBreakpoints): continue stops at a breakpoint, and
+    // at each known frame's return address only to pop that frame.
+    if (mode == Continue && m_.runsToBreakpoints()) {
+        for (;;) {
+            std::set<uint32_t> stops;
+            for (const Breakpoint &b : breaks_) stops.insert(b.addr);
+            for (const Frame &f : frames_) stops.insert(f.returnPc);
+            const bool at = m_.runUntil(stops);
+            std::fflush(stdout);
+            if (!at || m_.ended()) { exited(); return; }
+            const uint32_t pc = m_.pc();
+            track(pc);
+            if (const Breakpoint *b = breakAt(pc)) {
+                stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
+                return;
+            }
+        }
+    }
     const size_t depth0 = frames_.size();
     Position pos0;
     m_.positionAt(m_.pc(), pos0);
