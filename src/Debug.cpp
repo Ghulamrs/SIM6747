@@ -7,7 +7,9 @@
 // A call stack the machine never keeps is kept here: a frame is pushed when the program counter
 // reaches a function's first instruction, with B3 - the return address, landed by then - beside
 // it, and popped when the program counter reaches that return address. That is what `next`
-// (the same depth or less), `step` (any depth), `finish` (one less) and `backtrace` read.
+// (the same depth or less), `step` (any depth), `finish` (one less) and `backtrace` read. A target that
+// runs to its breakpoints does not show the shell the calls on the way: at such a stop the frames are
+// read from its stack instead (Machine::unwind), where the machine can.
 
 #include "Debug.h"
 
@@ -176,22 +178,37 @@ void Session::exited() {
 }
 
 void Session::go(Mode mode) {
-    // A target that runs to its breakpoints (Machine::runsToBreakpoints): continue stops at a breakpoint, and
-    // at each known frame's return address only to pop that frame.
+    // A target that runs to its breakpoints (Machine::runsToBreakpoints): continue stops at a breakpoint, and,
+    // where the frames cannot be read from the stack, at each known frame's return address only to pop it.
     if (mode == Continue && m_.runsToBreakpoints()) {
+        // Where the machine reads the frames from the stack (E7), it will again at the breakpoint: no stop at
+        // the return addresses then, which would only spend the target's few breakpoints.
+        std::vector<std::pair<uint32_t, uint32_t> > here;
+        const bool fromStack = m_.unwind(here);
         for (;;) {
             std::set<uint32_t> stops;
             for (const Breakpoint &b : breaks_) stops.insert(b.addr);
-            for (const Frame &f : frames_) stops.insert(f.returnPc);
+            if (!fromStack)
+                for (const Frame &f : frames_) if (f.returnPc != 0) stops.insert(f.returnPc);
             const bool at = m_.runUntil(stops);
             std::fflush(stdout);
             if (!at || m_.ended()) { exited(); return; }
             const uint32_t pc = m_.pc();
-            track(pc);
             if (const Breakpoint *b = breakAt(pc)) {
+                // The calls made on the way were not seen: the frames come from the target's stack (E7), or,
+                // where it cannot be read, from the ones known before, as tracked.
+                std::vector<std::pair<uint32_t, uint32_t> > chain;
+                if (m_.unwind(chain) && !chain.empty()) {
+                    frames_.clear();
+                    for (size_t k = chain.size(); k-- > 0;) {
+                        Frame f; f.entry = chain[k].first; f.returnPc = chain[k].second; frames_.push_back(f);
+                    }
+                    if (!m_.positionAt(frames_.back().entry, entryPos_)) entryPos_ = Position();
+                } else track(pc);
                 stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
                 return;
             }
+            track(pc);
         }
     }
     const size_t depth0 = frames_.size();

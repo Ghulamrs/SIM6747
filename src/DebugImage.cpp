@@ -225,6 +225,95 @@ std::string ImageMachine::sourceLine(const std::string &file, int line) {
     return f->second[static_cast<size_t>(line) - 1];
 }
 
+// A 32-bit instruction at addr, read from the image: not a compact fetch packet's header, nor a word its
+// header lays out as two 16-bit instructions.
+bool ImageMachine::word32(uint32_t addr, uint32_t &w) const {
+    if (addr & 3) return false;
+    const uint32_t packet = addr & ~31u;
+    uint32_t header = 0;
+    if (img_.read32(packet + 28, header) && (header >> 28) == 0xE) {
+        if (addr == packet + 28) return false;
+        if ((header >> (21 + (addr - packet) / 4)) & 1) return false;
+    }
+    return img_.read32(addr, w);
+}
+
+namespace {
+// The frame the compilers keep, as words (the parallel bit, bit 0, masked off):
+const uint32_t kKeepFp = 0x07bc02f4;      // STW A15,*+B15(0)      the caller's A15 at the new frame's word
+const uint32_t kSetFp = 0x07bc18f0;       // OR 0,B15,A15 (MV)     A15 = the frame
+const uint32_t kSaveB3 = 0x01bc0076;      // STW B3,*-A15(n)       the return address n bytes below it
+const uint32_t kSaveB3Mask = ~0x0003e001u;  // n/4 in bits 13-17
+const uint32_t kRestoreFp = 0x07bc0264;   // LDW *+A15(0),A15      the caller's A15 back, in the epilogue
+}
+
+// The prologue in the function's first packets, and its epilogue's last restore of A15.
+ImageMachine::Prologue ImageMachine::prologueOf(uint32_t entry) const {
+    Prologue p;
+    uint32_t w = 0;
+    if (!word32(entry, w) || (w & ~1u) != kKeepFp) return p;
+    std::set<uint32_t>::const_iterator next = functions_.upper_bound(entry);
+    const uint32_t end = next == functions_.end() ? entry + 0x10000 : *next;
+    for (uint32_t a = entry + 4; a < end && a < entry + 64; a += 4) {
+        if (!word32(a, w)) continue;
+        if (p.setFp == 0 && (w & ~1u) == kSetFp) p.setFp = a;
+        else if (p.setFp != 0 && p.saveB3 == 0 && (w & kSaveB3Mask) == kSaveB3) {
+            p.saveB3 = a;
+            p.b3Offset = ((w >> 13) & 31) * 4;
+        }
+    }
+    if (p.setFp == 0) return p;
+    for (uint32_t a = entry; a < end && inCode(a); a += 4)
+        if (word32(a, w) && (w & ~1u) == kRestoreFp) p.restoreFp = a;
+    p.ok = true;
+    return p;
+}
+
+// The chain by the compilers' frames. At the stop the halted CPU's packets before pc have all issued and
+// landed, the one at pc not: so an instruction of the prologue or the epilogue has run when its address is
+// below pc. Frame 0 may be anywhere in its function; every outer one is at a call, inside its body.
+bool ImageMachine::unwind(std::vector<std::pair<uint32_t, uint32_t> > &chain) const {
+    chain.clear();
+    auto word = [this](uint32_t addr, uint32_t &v) {
+        uint8_t b[4];
+        if (!read(addr, b, 4)) return false;
+        v = b[0] | (b[1] << 8) | (b[2] << 16) | (static_cast<uint32_t>(b[3]) << 24);
+        return true;
+    };
+    std::string name;
+    uint32_t pc = this->pc(), entry = 0;
+    if (!functionAt(pc, name, entry)) return false;
+    Prologue p = prologueOf(entry);
+    if (!p.ok) return false;
+    uint32_t fp = reg(15), ret = 0, callerFp = 0;
+    const bool own = !(pc <= p.setFp || (p.restoreFp != 0 && pc > p.restoreFp));
+    if (!own) {
+        // no frame of its own yet, or already given back: A15 is the caller's, B3 the return address
+        callerFp = fp;
+        ret = reg(32 + 3);
+    } else {
+        if (!word(fp, callerFp)) return false;
+        if (p.saveB3 != 0 && pc > p.saveB3) { if (!word(fp - p.b3Offset, ret)) return false; }
+        else ret = reg(32 + 3);
+    }
+    chain.push_back(std::make_pair(entry, ret));
+    for (size_t depth = 0; ret != 0; depth++) {
+        if (depth > 256 || !functionAt(ret, name, entry)) return false;
+        p = prologueOf(entry);
+        if (!p.ok || p.saveB3 == 0) {
+            // a caller whose frame is not the compilers' (the start-up): listed, the chain ends with it
+            chain.push_back(std::make_pair(entry, 0u));
+            return true;
+        }
+        // the stack grows down: each caller's frame is above its callee's (frame 0 without its own: the same one)
+        if (callerFp < fp || (callerFp == fp && (own || depth > 0))) return false;
+        fp = callerFp;
+        if (!word(fp - p.b3Offset, ret) || !word(fp, callerFp)) return false;
+        chain.push_back(std::make_pair(entry, ret));
+    }
+    return true;
+}
+
 bool ImageMachine::inCode(uint32_t a) const {
     for (const Section &s : img_.sections) if (s.code && a >= s.addr && a < s.addr + s.size) return true;
     return false;

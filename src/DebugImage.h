@@ -44,11 +44,19 @@ public:
     bool addressOfFunction(const std::string &name, uint32_t &addr) const override;
     bool isFunctionEntry(uint32_t pc) const override;
     std::string sourceLine(const std::string &file, int line) override;
+    // The frames the compilers' prologue keeps (STW A15,*B15; MV B15,A15; STW B3,*-A15(n)): a chain of A15s,
+    // each with the caller's A15 at its word and the return address n bytes below. False where the code at a
+    // frame is not that shape (cl6x's, hand-written start-up) or the chain does not hold together.
+    bool unwind(std::vector<std::pair<uint32_t, uint32_t> > &chain) const override;
 
 protected:
     const Image &img_;
     std::string path_;
     bool inCode(uint32_t a) const;
+    // A function's frame-keeping instructions, found in its own code (unwind).
+    struct Prologue { bool ok = false; uint32_t setFp = 0, saveB3 = 0, b3Offset = 0, restoreFp = 0; };
+    Prologue prologueOf(uint32_t entry) const;
+    bool word32(uint32_t addr, uint32_t &w) const;
 
 private:
     LineTable table_;

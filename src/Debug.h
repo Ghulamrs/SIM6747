@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dbg {
@@ -83,8 +84,13 @@ public:
     }
     // Whether run and continue go by runUntil - to the breakpoints and to the return addresses of the frames
     // the shell knows - instead of a packet at a time. A function entered on the way and not yet left is then
-    // not on the shell's stack (its frames come from stepping). False here: every packet stepped, every frame kept.
+    // not on the shell's stack unless unwind() reads it there. False here: every packet stepped, every frame kept.
     virtual bool runsToBreakpoints() const { return false; }
+    // The call chain read from the target's stack where it stopped, innermost first: each function's entry and
+    // the address it returns to (0 for the outermost). For a target that runs to its breakpoints: the shell
+    // has not seen the calls made on the way, and takes its frames from here at such a stop (E7). False when
+    // the chain cannot be read - code that keeps no frame the machine knows - and the shell keeps its own.
+    virtual bool unwind(std::vector<std::pair<uint32_t, uint32_t> > &chain) const { (void)chain; return false; }
     virtual bool ended() const = 0;           // the program has exited
     virtual int status() const = 0;           // its exit status, once ended
     virtual void finish() = 0;                // once ended: what runs after main (atexit handlers)
