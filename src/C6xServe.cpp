@@ -153,7 +153,7 @@ struct Server {
         put16(f, uint32_t(payload.size()));
         f += payload;
         uint16_t c = crc16(reinterpret_cast<const uint8_t *>(f.data()), f.size());
-        out += char(0xA5);
+        out += '\xA5';
         out += f;
         put16(out, c);
     }
