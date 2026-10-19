@@ -63,7 +63,7 @@ static uint32_t approxSp(double v) {
 }
 static uint64_t approxDp(double v) {
     uint64_t b = bits64(v);
-    if ((b & 0x7ff0000000000000ull) != 0x7ff0000000000000ull) b &= 0xffffe00000000000ull;
+    if ((b & 0x7ff0000000000000ull) != 0x7ff0000000000000ull) b &= 0xfffff00000000000ull;   // bits 51:44 (1.11; 1.10 kept seven)
     return b;
 }
 
