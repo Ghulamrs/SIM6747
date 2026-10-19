@@ -5,6 +5,7 @@
 #include "Asm.h"
 #include "C6xDis.h"
 #include "C6xHost.h"
+#include "C6xServe.h"
 #include "Cpu.h"
 #include "DebugVm.h"
 #include "Runtime.h"
@@ -75,6 +76,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && (std::strcmp(argv[1], "--dis") == 0 || std::strcmp(argv[1], "--dis-words") == 0))
         return c6x::disMain(argc - 1, argv + 1);
     if (argc > 1 && std::strcmp(argv[1], "--run") == 0) return c6x::runMain(argc - 1, argv + 1);
+    if (argc > 1 && std::strcmp(argv[1], "--serve") == 0) return c6x::serveMain(argc - 1, argv + 1);
     std::vector<std::string> files, args;
     bool trace = false;
     bool counts = false;
@@ -101,7 +103,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (a == "--version") {
-            std::printf("\xc2\xa9" "2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.6\n");
+            std::printf("\xc2\xa9" "2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.7\n");
             return 0;
         }
         if (isDirectory(a)) {

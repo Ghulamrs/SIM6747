@@ -63,6 +63,7 @@
     <ClCompile Include="src\C6xIsa.cpp" />
     <ClCompile Include="src\C6xLoop.cpp" />
     <ClCompile Include="src\C6xMem.cpp" />
+    <ClCompile Include="src\C6xServe.cpp" />
     <ClCompile Include="src\Cpu.cpp" />
     <ClCompile Include="src\Debug.cpp" />
     <ClCompile Include="src\DebugC6x.cpp" />

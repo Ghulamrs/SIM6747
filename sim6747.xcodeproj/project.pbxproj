@@ -18,6 +18,7 @@
 		1DBDBDA8076CDF6DE44EC846 /* src/C6xIsa.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EE479EE2E2B107BC9623D4C /* src/C6xIsa.cpp */; };
 		7125C0E8480E4A9C4C458315 /* src/C6xLoop.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 985C8DE6282CC3861BCD3F21 /* src/C6xLoop.cpp */; };
 		52B1EC9BDC37F68EDBC3F53B /* src/C6xMem.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CE48BA3F6F0DDA1AE5200FDA /* src/C6xMem.cpp */; };
+		50DEF47B31C28CD6EF990D39 /* src/C6xServe.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DED730F35AEC9D1A385E4454 /* src/C6xServe.cpp */; };
 		E44C965D33EADE21DD4355CD /* src/Cpu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 44F7E44F3E248DEA4FA83C29 /* src/Cpu.cpp */; };
 		6BA33658976DEA606B4CC411 /* src/Debug.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 475DA98B9109187FF2318985 /* src/Debug.cpp */; };
 		E1DC6F754439C475B2322DB9 /* src/DebugC6x.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 39F19D4B13F825678EC79AE0 /* src/DebugC6x.cpp */; };
@@ -39,6 +40,7 @@
 		5EE479EE2E2B107BC9623D4C /* src/C6xIsa.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/C6xIsa.cpp; sourceTree = "<group>"; };
 		985C8DE6282CC3861BCD3F21 /* src/C6xLoop.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/C6xLoop.cpp; sourceTree = "<group>"; };
 		CE48BA3F6F0DDA1AE5200FDA /* src/C6xMem.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/C6xMem.cpp; sourceTree = "<group>"; };
+		DED730F35AEC9D1A385E4454 /* src/C6xServe.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/C6xServe.cpp; sourceTree = "<group>"; };
 		44F7E44F3E248DEA4FA83C29 /* src/Cpu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/Cpu.cpp; sourceTree = "<group>"; };
 		475DA98B9109187FF2318985 /* src/Debug.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/Debug.cpp; sourceTree = "<group>"; };
 		39F19D4B13F825678EC79AE0 /* src/DebugC6x.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = src/DebugC6x.cpp; sourceTree = "<group>"; };
@@ -55,6 +57,7 @@
 		4DA997A6F4FD0E1464C6B734 /* src/C6xImage.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/C6xImage.h; sourceTree = "<group>"; };
 		D1BB7CB1A7A3EC4305C62000 /* src/C6xIsa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/C6xIsa.h; sourceTree = "<group>"; };
 		BB824315803E18C5B96BC5B2 /* src/C6xMem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/C6xMem.h; sourceTree = "<group>"; };
+		B951B8051EEADFE371B597D5 /* src/C6xServe.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/C6xServe.h; sourceTree = "<group>"; };
 		A75AC91B43AE2FB88989FF3C /* src/Cpu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/Cpu.h; sourceTree = "<group>"; };
 		61A98932A02772F9FF7AC3A7 /* src/Debug.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/Debug.h; sourceTree = "<group>"; };
 		8F38C61971C44FEDB8281308 /* src/DebugC6x.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = src/DebugC6x.h; sourceTree = "<group>"; };
@@ -98,6 +101,7 @@
 				5EE479EE2E2B107BC9623D4C /* src/C6xIsa.cpp */,
 				985C8DE6282CC3861BCD3F21 /* src/C6xLoop.cpp */,
 				CE48BA3F6F0DDA1AE5200FDA /* src/C6xMem.cpp */,
+				DED730F35AEC9D1A385E4454 /* src/C6xServe.cpp */,
 				44F7E44F3E248DEA4FA83C29 /* src/Cpu.cpp */,
 				475DA98B9109187FF2318985 /* src/Debug.cpp */,
 				39F19D4B13F825678EC79AE0 /* src/DebugC6x.cpp */,
@@ -114,6 +118,7 @@
 				4DA997A6F4FD0E1464C6B734 /* src/C6xImage.h */,
 				D1BB7CB1A7A3EC4305C62000 /* src/C6xIsa.h */,
 				BB824315803E18C5B96BC5B2 /* src/C6xMem.h */,
+				B951B8051EEADFE371B597D5 /* src/C6xServe.h */,
 				A75AC91B43AE2FB88989FF3C /* src/Cpu.h */,
 				61A98932A02772F9FF7AC3A7 /* src/Debug.h */,
 				8F38C61971C44FEDB8281308 /* src/DebugC6x.h */,
@@ -213,6 +218,7 @@
 				1DBDBDA8076CDF6DE44EC846 /* src/C6xIsa.cpp in Sources */,
 				7125C0E8480E4A9C4C458315 /* src/C6xLoop.cpp in Sources */,
 				52B1EC9BDC37F68EDBC3F53B /* src/C6xMem.cpp in Sources */,
+				50DEF47B31C28CD6EF990D39 /* src/C6xServe.cpp in Sources */,
 				E44C965D33EADE21DD4355CD /* src/Cpu.cpp in Sources */,
 				6BA33658976DEA606B4CC411 /* src/Debug.cpp in Sources */,
 				E1DC6F754439C475B2322DB9 /* src/DebugC6x.cpp in Sources */,

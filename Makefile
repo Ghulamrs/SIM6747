@@ -27,11 +27,16 @@ OBJS     = $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(SRCS))
 BINDIR  ?= .
 TARGET   = $(BINDIR)/sim6747.exe
 
+# --serve's sockets: Winsock on Windows (MSVC finds it by the #pragma in C6xServe.cpp)
+ifeq ($(OS),Windows_NT)
+  LDLIBS += -lws2_32
+endif
+
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
 	@mkdir -p $(BINDIR)
-	$(CXX) $(CXXFLAGS) -o $@ $(OBJS)
+	$(CXX) $(CXXFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
 $(OBJDIR)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
