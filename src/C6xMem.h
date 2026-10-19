@@ -35,7 +35,10 @@ public:
     void writeBytes(uint32_t addr, const uint8_t *p, size_t n) { for (size_t i = 0; i < n; i++) write8(addr + uint32_t(i), p[i]); }
 
     struct Region { const char *name; uint32_t base, size, alias; };   // alias: the global address of a local one, else base
+    // The map in use: the C6747's (the default), or CORE6x's (`--map core6x`, CORE6x tools/c6x-map.txt).
     static const std::vector<Region> &regions();
+    static bool useMap(const std::string &name);     // false: no such map
+    static const char *mapName();                      // "C6747" or "CORE6x", for messages
 
 private:
     static const unsigned kPageBits = 16;

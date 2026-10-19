@@ -1,0 +1,4 @@
+block 0 at 0x68000008
+block 1 at 0x87400010
+block 2 at 0xa6800018
+1500 words, sum 0x4fb80000

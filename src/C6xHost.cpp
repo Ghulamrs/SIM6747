@@ -100,7 +100,7 @@ int runMain(int argc, char **argv) {
         else if (a.compare(0, 13, "--trace-view=") == 0) landedView = a.substr(13) != "issue";
         else path = a;
     }
-    if (path.empty()) { std::fprintf(stderr, "usage: sim6747 --run FILE [--bin ADDR] [--entry ADDR] [-c] [--main-status] [--count-from ADDR] [--trace FILE] [--trace-view=issue] [--steps N] [--max-cycles N] [--debug]\n"); return 2; }
+    if (path.empty()) { std::fprintf(stderr, "usage: sim6747 --run FILE [--map c6747|core6x] [--bin ADDR] [--entry ADDR] [-c] [--main-status] [--count-from ADDR] [--trace FILE] [--trace-view=issue] [--steps N] [--max-cycles N] [--debug]\n"); return 2; }
     Image img;
     std::string why;
     if (!loadImage(path, img, why, bin, base)) { std::fprintf(stderr, "sim6747: %s\n", why.c_str()); return 1; }
@@ -108,7 +108,7 @@ int runMain(int argc, char **argv) {
     Memory mem;
     for (const Section &s : img.sections) {
         if (!mem.mapped(s.addr) || (s.size && !mem.mapped(s.addr + s.size - 1))) {
-            std::fprintf(stderr, "sim6747: section %s at 0x%08x (%u bytes) is not in the C6747's memory\n", s.name.c_str(), s.addr, s.size);
+            std::fprintf(stderr, "sim6747: section %s at 0x%08x (%u bytes) is not in the %s's memory\n", s.name.c_str(), s.addr, s.size, Memory::mapName());
             return 1;
         }
         mem.writeBytes(s.addr, s.bytes.data(), s.bytes.size());

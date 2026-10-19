@@ -4,8 +4,10 @@
 
 namespace c6x {
 
-const std::vector<Memory::Region> &Memory::regions() {
-    static const std::vector<Region> r = {
+namespace {
+
+const std::vector<Memory::Region> &c6747Map() {
+    static const std::vector<Memory::Region> r = {
         { "DSP L2 ROM", 0x00700000u, 0x00100000u, 0x11700000u },
         { "DSP L2 RAM", 0x00800000u, 0x00040000u, 0x11800000u },
         { "DSP L1P RAM", 0x00E00000u, 0x00008000u, 0x11E00000u },
@@ -25,6 +27,34 @@ const std::vector<Memory::Region> &Memory::regions() {
     };
     return r;
 }
+
+// CORE6x's map: the rows of CORE6x's tools/c6x-map.txt, as its tools/gen-map.py prints them (and checks
+// with --check-sim6747): a boot ROM, L2 and its alias, a flash window and one RAM block to 4 GB.
+const std::vector<Memory::Region> &core6xMap() {
+    static const std::vector<Memory::Region> r = {
+        { "boot loader ROM; the reset PC on the board", 0x00700000u, 0x00100000u, 0x00700000u },
+        { "L2 RAM", 0x00800000u, 0x00040000u, 0x00800000u },
+        { "L2 RAM, global alias", 0x11800000u, 0x00040000u, 0x00800000u },
+        { "flash window: program images", 0x60000000u, 0x08000000u, 0x60000000u },
+        { "RAM for programs, 2,432 MB", 0x68000000u, 0x98000000u, 0x68000000u },
+    };
+    return r;
+}
+
+bool gCore6x = false;
+
+} // namespace
+
+const std::vector<Memory::Region> &Memory::regions() { return gCore6x ? core6xMap() : c6747Map(); }
+
+bool Memory::useMap(const std::string &name) {
+    if (name == "c6747" || name == "C6747") gCore6x = false;
+    else if (name == "core6x" || name == "CORE6x") gCore6x = true;
+    else return false;
+    return true;
+}
+
+const char *Memory::mapName() { return gCore6x ? "CORE6x" : "C6747"; }
 
 Memory::Memory() : pages_(size_t(1) << (32 - kPageBits)) {}
 

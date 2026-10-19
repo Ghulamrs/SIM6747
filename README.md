@@ -9,7 +9,7 @@ runs what TI's tools built - a cl6x/lnk6x `.out` (ELF or COFF), a hex6x image (T
 Motorola-S) or a raw binary - with TI's own boot code and rts6740, held to the CCS 5.5 C6747
 simulator through `oracle/`.
 
-    sim6747 --run prog.out [-c] [--main-status] [--trace FILE] [--trace-view=issue] [--steps N] [--max-cycles N]
+    sim6747 --run prog.out [--map core6x] [-c] [--main-status] [--trace FILE] [--trace-view=issue] [--steps N] [--max-cycles N]
     sim6747 --run image.bin --bin ADDR [--entry ADDR]
     sim6747 --dis prog.out [--all]        sim6747 --dis-words ADDR WORD...
 
@@ -18,7 +18,11 @@ simulator through `oracle/`.
 - `C6xCpu.*`, `C6xExec.cpp`, `C6xLoop.cpp`: the pipeline - sources read in E1 (DP high words in E2),
   loads and stores issuing in E1 with memory reached in E3, results landing as their delay slots
   end, branches after five - the semantics of every mnemonic, and the SPLOOP buffer.
-- `C6xMem.*`: the C6747 memory map. `C6xHost.cpp`: CIO at `C$$IO$$`, the stop at `C$$EXIT`
+- `C6xMem.*`: the C6747 memory map, or with **`--map core6x`** (1.10, before any other argument or
+  after) CORE6x's: a boot ROM at 0x0070_0000, L2 and its global alias, a flash window at 0x6000_0000 and
+  one RAM block 0x6800_0000-0xFFFF_FFFF (2,432 MB), the rows of CORE6x's `tools/c6x-map.txt`, so sim6747
+  stays CORE6x's oracle for programs past the C6747's 256 MB. `--run`, `--serve` and `--debug` follow it.
+  `C6xHost.cpp`: CIO at `C$$IO$$`, the stop at `C$$EXIT`
   (A4 is the status; with `--main-status`, `main`'s return or `exit`'s argument - TI's boot calls `exit(1)` after `main` and `exit`'s cleanup reuses A4), `-c` cycles from `main` as `cycle.CPU` counts them, `--trace` in trace.js's
   form with in-flight results shown landed, as a halted simulator shows them. A file opened
   without O_BINARY is translated as CCS 5.5's host on the same system translates it: the C runtime's text
