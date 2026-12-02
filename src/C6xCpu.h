@@ -48,6 +48,7 @@ public:
     uint32_t landedCtrl(int c) const;
     // Stores in flight reach memory now, without a cycle passing: what a debugger halted at a breakpoint sees.
     void flushStores();
+    void watchHit(uint32_t addr, unsigned size, bool store, uint64_t value);
     bool stopped() const { return stopped_; }
     const std::string &stopReason() const { return why_; }
 
@@ -55,6 +56,11 @@ public:
     std::function<bool(uint32_t pc)> beforeIssue;
     std::function<void(uint32_t pc, const std::vector<const Insn *> &packet)> onIssue;
     std::string (*whereFn)(uint32_t) = nullptr;
+    // --watch (1.5): the loads and stores that touch an object, counted, and the first of them in their order - what a
+    // program does to a volatile object, which nothing it prints can show.
+    struct Watch { std::string name; uint32_t addr = 0, size = 4; uint64_t loads = 0, stores = 0; std::string order; int listed = 0; };
+    std::vector<Watch> watches;
+    bool watching = true;                // false until main is reached, where the image has one: the start-up's zeroing and copying is not the program's
 
     enum CtrlId {
         CR_AMR, CR_CSR, CR_IFR, CR_ISR, CR_ICR, CR_IER, CR_ISTP, CR_IRP, CR_NRP, CR_TSCL, CR_TSCH, CR_ILC,
@@ -125,6 +131,7 @@ private:
         int ii = 1, lbc = 0, load = 0, dynlen = -1;
         bool loading = false, kernelDone = false, initialTerm = false, termPending = false;
         bool draining = false; int drain = 0; int fetchDelay = 0; bool spkernelR = false;
+        int fetchIn = -1;                // cycles until program fetch resumes once a drained buffer waits for its reload
         bool fetch = true; int progLeft = 0;
         uint64_t start = 0;
         int predReg = -1; bool predZero = false;

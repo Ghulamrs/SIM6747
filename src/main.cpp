@@ -88,7 +88,15 @@ int main(int argc, char **argv) {
     argv = kept.data();
     if (argc > 1 && (std::strcmp(argv[1], "--dis") == 0 || std::strcmp(argv[1], "--dis-words") == 0))
         return c6x::disMain(argc - 1, argv + 1);
-    if (argc > 1 && std::strcmp(argv[1], "--run") == 0) return c6x::runMain(argc - 1, argv + 1);
+    // --run anywhere before a "--" (sim6747 -c --run prog.out as well as sim6747 --run -c prog.out): runMain takes
+    // the rest, in their order, with --run itself as its argv[0].
+    for (int i = 1; i < argc && std::strcmp(argv[i], "--") != 0; i++) {
+        if (std::strcmp(argv[i], "--run") != 0) continue;
+        std::vector<char *> run(1, argv[i]);
+        for (int j = 1; j < argc; j++) if (j != i) run.push_back(argv[j]);
+        run.push_back(nullptr);
+        return c6x::runMain(static_cast<int>(run.size()) - 1, run.data());
+    }
     if (argc > 1 && std::strcmp(argv[1], "--serve") == 0) return c6x::serveMain(argc - 1, argv + 1);
     std::vector<std::string> files, args;
     bool trace = false;
@@ -108,15 +116,20 @@ int main(int argc, char **argv) {
         if (a == "-m" && i + 1 < argc) { layout.memoryBytes = static_cast<uint32_t>(std::atoi(argv[++i])) << 20; continue; }
         if (a == "-h" || a == "--help") {
             std::printf("usage: sim6747 [-t] [-c] [-p] [--debug] [-m megabytes] file.s ... [-- args]\n"
+                        "  runs C6000 assembly as c90 and cpp11 write it, assembled together, the C library native\n"
                         "  -c  on exit, a line on stderr: the cycles from main, as TI's simulator\n"
                         "      counts them (cycle.CPU: no memory stalls), and the packets and\n"
                         "      native library calls among them\n"
                         "  -p  on exit, the cycles from main charged to each function, and\n"
-                        "      native library calls by name: PROFILE lines on stderr\n");
+                        "      native library calls by name: PROFILE lines on stderr\n"
+                        "  -t  traces every instruction    -m  the memory, in megabytes\n"
+                        "\n%s"
+                        "\n       sim6747 --dis FILE    the disassembly of a C6000 image\n", c6x::runUsage());
             return 0;
         }
         if (a == "--version") {
-            std::printf("\xc2\xa9" "2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.12\n");
+            // as every program of the toolchain answers it: its name, its number and what it is, then the copyright
+            std::printf("sim6747 1.13 - TMS320C6747 simulator, runs .out\n\xc2\xa9" "2026 G. R. Akhtar\n");
             return 0;
         }
         if (isDirectory(a)) {

@@ -115,6 +115,7 @@ private:
         int ii = 1, lbc = 0, load = 0, dynlen = -1;
         bool loading = false, kernelDone = false, initialTerm = false, termPending = false;
         bool draining = false; int drain = 0; int fetchDelay = 0; bool spkernelR = false;
+        int fetchIn = -1;                // cycles until program fetch resumes once a drained buffer waits for its reload
         bool fetch = true; int progLeft = 0;  // program memory fetch, and the cycles its current packet still takes
         uint64_t start = 0;            // the cycle the SPLOOP(D/W) packet issued
         int predReg = -1; bool predNeg = false;   // SPLOOPW's continue condition, or SPLOOP(D)'s reload condition

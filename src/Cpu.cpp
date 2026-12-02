@@ -493,6 +493,11 @@ void Cpu::loopCycle() {
     // empty, until the SPMASKR in the outer loop's code starts the next invocation (SPRUFE8 7.7.3.2).
     if (L.draining && L.dynlen >= 0 && L.drain >= L.dynlen - L.ii) {
         if (!L.reloadArmed) { loopIdle(); return; }
+        // **The buffer has drained before SPKERNEL's delay has passed** - a short loop, a long fstg (cl6x: SPLOOPD 1
+        // with SPKERNEL 9,0, reloaded by the outer loop's SPMASKR). Program fetch still resumes that many cycles
+        // after the drain began; until 1.4 nothing resumed it, the SPMASKR was never reached and the simulator
+        // stayed in the empty buffer.
+        if (L.kernelDone && !L.fetch) L.fetchIn = L.fetchDelay > L.drain ? L.fetchDelay - L.drain : 0;
         L.draining = false; L.drain = 0;
         for (LoopEntry &e : L.buf) e.valid = false;
     }
@@ -502,6 +507,11 @@ void Cpu::loopCycle() {
         while (!L.cond.empty() && L.cond.begin()->first + 8 < cycle_) L.cond.erase(L.cond.begin());
     }
     if (L.draining && L.kernelDone && !L.fetch && L.drain >= L.fetchDelay) L.fetch = true;
+    if (L.fetchIn >= 0) {
+        if (L.fetch) L.fetchIn = -1;
+        else if (L.fetchIn == 0) { L.fetch = true; L.fetchIn = -1; }
+        else L.fetchIn--;
+    }
 
     // Program memory's packet for this cycle, while it is fetching; a NOP n holds it n cycles.
     std::vector<const Instr *> prog;

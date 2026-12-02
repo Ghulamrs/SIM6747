@@ -153,6 +153,7 @@ void Cpu6x::cycleEnd() {
         for (size_t i = 0; i < memops_.size(); ) {
             MemOp &m = memops_[i];
             if (m.at != c || m.store != (pass == 1)) { i++; continue; }
+            if (watching && !watches.empty()) watchHit(m.addr, m.size, m.store, m.value);
             if (!m.store) {
                 uint64_t v = 0;
                 switch (m.size) {
@@ -238,10 +239,23 @@ uint32_t Cpu6x::landedCtrl(int c) const {
     return v;
 }
 
+// An access that overlaps a watched object: counted, and the first sixty-four listed - `r` a load, `w=<value>` a store.
+void Cpu6x::watchHit(uint32_t addr, unsigned size, bool store, uint64_t value) {
+    for (Watch &w : watches) {
+        if (addr >= w.addr + w.size || w.addr >= addr + size) continue;
+        if (store) w.stores++; else w.loads++;
+        if (w.listed++ >= 64) continue;
+        if (!w.order.empty()) w.order += ' ';
+        if (store) w.order += "w=" + std::to_string(static_cast<unsigned long long>(size >= 8 ? value : value & ((1ull << (8 * size)) - 1)));
+        else w.order += 'r';
+    }
+}
+
 void Cpu6x::flushStores() {
     for (size_t i = 0; i < memops_.size(); ) {
         MemOp &m = memops_[i];
         if (!m.store) { i++; continue; }
+        if (watching && !watches.empty()) watchHit(m.addr, m.size, true, m.value);
         uint64_t v = m.value;
         switch (m.size) {
         case 1: mem_.write8(m.addr, uint8_t(v)); break;

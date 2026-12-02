@@ -1,33 +1,33 @@
-©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.12
-Release seal, version 1.12, sealed 19-10-2026
+©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.13
+Release seal, version 1.13, sealed 03-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 39 files, seal 210EC774
+CRC32  size  file - 39 files, seal 9CFDBB8C
 ------------------------------------------------------------------
 9AA54531     34689  src/Asm.cpp
 7E57EAB1       993  src/Asm.h
-F7F5102B     14432  src/C6xCpu.cpp
-C9905C05      7005  src/C6xCpu.h
+219C6A33     15223  src/C6xCpu.cpp
+FA15FE0E      7722  src/C6xCpu.h
 4DAE3595     20532  src/C6xDecode.cpp
 83591EED      3252  src/C6xDecode.h
 3050C314      3659  src/C6xDis.cpp
 880EFBE4       132  src/C6xDis.h
 4242EC75     34747  src/C6xExec.cpp
-3A3DFDE3     10500  src/C6xHost.cpp
-AE01C9E0       116  src/C6xHost.h
+6B726249     19052  src/C6xHost.cpp
+482ACDF1       192  src/C6xHost.h
 9BE41FB7      9013  src/C6xHostIo.cpp
 A500E550      2038  src/C6xHostIo.h
 0CD33A65     15277  src/C6xImage.cpp
 8197DECC      2201  src/C6xImage.h
 4D5B5319      2241  src/C6xIsa.cpp
 DB035892      4446  src/C6xIsa.h
-F307644B      9353  src/C6xLoop.cpp
+0AA0C52A     10003  src/C6xLoop.cpp
 4C414C0D      4429  src/C6xMem.cpp
 BC6C633E      2666  src/C6xMem.h
 FCEB5DE6    192188  src/C6xOpcodes.inc
 4F25D777     15678  src/C6xServe.cpp
 178238A7       125  src/C6xServe.h
-33C58A26     37079  src/Cpu.cpp
-5FC5110E      7991  src/Cpu.h
+7634A0D5     37729  src/Cpu.cpp
+8EBF9BD7      8113  src/Cpu.h
 CC0F7D17     50063  src/Debug.cpp
 5585D63A      7372  src/Debug.h
 068265E5      1912  src/DebugC6x.cpp
@@ -41,6 +41,6 @@ A9171E21      2114  src/Isa.h
 82C1DAAD      3582  src/Program.h
 6B4FBCC9     81333  src/Runtime.cpp
 23AFC0A2      4947  src/Runtime.h
-BBF33B77      8835  src/main.cpp
+8E3E0429      9766  src/main.cpp
 ------------------------------------------------------------------
-Sealed on 19-10-2026
+Sealed on 03-12-2026
