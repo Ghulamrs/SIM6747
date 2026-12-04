@@ -39,7 +39,7 @@ public:
     std::string noLinesWhy() const override;
     bool startsRow(uint32_t pc) const override;
     bool positionAt(uint32_t pc, dbg::Position &p) const override;
-    bool addressOfLine(const std::string &leaf, int line, uint32_t &addr, int &lineUsed) const override;
+    bool addressOfLine(const std::string &file, int line, uint32_t &addr, int &lineUsed) const override;
     bool functionAt(uint32_t pc, std::string &name, uint32_t &entry) const override;
     bool addressOfFunction(const std::string &name, uint32_t &addr) const override;
     bool isFunctionEntry(uint32_t pc) const override;

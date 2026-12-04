@@ -16,6 +16,11 @@
 
 namespace dbg {
 
+// How many names two paths share counted from their ends, whatever the case and the slashes, "." left out
+// and ".." taking its parent: 0 where the files' own names differ, 1 for the name alone, more for each
+// folder above it that is the same.
+int sharedTail(const std::string &a, const std::string &b);
+
 // A function's parameter or local, as the compilers name it with .dwtag (-g): the C spelling of its
 // type, and where it is - offset bytes from the frame's A15, or a symbol's address; deref when that
 // place holds the variable's address (a Shalimar by-reference parameter).
@@ -99,9 +104,10 @@ public:
     virtual bool positionAt(uint32_t pc, Position &p) const = 0;
     // A line-table row begins at pc (a .dwpsn put it there) - a statement starts, even on the line before it.
     virtual bool startsRow(uint32_t pc) const { (void)pc; return false; }
-    // The first address of LINE in the file named by its leaf, or of the nearest line after it that has
-    // code; lineUsed says which.
-    virtual bool addressOfLine(const std::string &leaf, int line, uint32_t &addr, int &lineUsed) const = 0;
+    // The first address of LINE in the file, or of the nearest line after it that has code; lineUsed says
+    // which. The file is a name alone - any source of that name - or a path: then the sources that share
+    // the most of it (sharedTail), so two sources of one name in two folders are two files.
+    virtual bool addressOfLine(const std::string &file, int line, uint32_t &addr, int &lineUsed) const = 0;
     virtual bool functionAt(uint32_t pc, std::string &name, uint32_t &entry) const = 0;
     virtual bool addressOfFunction(const std::string &name, uint32_t &addr) const = 0;
     virtual bool isFunctionEntry(uint32_t pc) const = 0;

@@ -13,6 +13,7 @@
 
 #include "Debug.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,11 +29,6 @@ std::string trim(const std::string &s) {
     if (a == std::string::npos) return std::string();
     size_t b = s.find_last_not_of(" \t\r\n");
     return s.substr(a, b - a + 1);
-}
-
-std::string leafOf(const std::string &path) {
-    size_t k = path.find_last_of("/\\");
-    return k == std::string::npos ? path : path.substr(k + 1);
 }
 
 bool allDigits(const std::string &s) {
@@ -243,7 +239,8 @@ void Session::go(Mode mode) {
     }
 }
 
-// break FILE:LINE, break LINE (the file the program counter is in), break FUNCTION.
+// break FILE:LINE, break LINE (the file the program counter is in), break FUNCTION. FILE is a name alone or
+// a path (a drive's colon is no line's: the last colon is taken).
 void Session::cmdBreak(const std::string &arg) {
     std::string a = trim(arg);
     if (a.empty()) { line("No default breakpoint address now."); return; }
@@ -259,7 +256,7 @@ void Session::cmdBreak(const std::string &arg) {
         }
         if (!m_.hasLines()) { line("No line " + tail + " in file \"" + file + "\": " + m_.noLinesWhy()); return; }
         int used = 0;
-        if (file.empty() || !m_.addressOfLine(leafOf(file), std::atoi(tail.c_str()), b.addr, used)) {
+        if (file.empty() || !m_.addressOfLine(file, std::atoi(tail.c_str()), b.addr, used)) {
             line("No line " + tail + " in file \"" + file + "\".");
             return;
         }
@@ -899,6 +896,30 @@ int Session::run() {
 }
 
 }  // namespace
+
+namespace {
+
+std::vector<std::string> pathParts(const std::string &path) {
+    std::vector<std::string> parts;
+    std::string part;
+    for (size_t i = 0; i <= path.size(); i++) {
+        char ch = i < path.size() ? path[i] : '/';
+        if (ch != '\\' && ch != '/') { part += static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); continue; }
+        if (part == "..") { if (!parts.empty()) parts.pop_back(); }
+        else if (!part.empty() && part != ".") parts.push_back(part);
+        part.clear();
+    }
+    return parts;
+}
+
+}  // namespace
+
+int sharedTail(const std::string &a, const std::string &b) {
+    std::vector<std::string> x = pathParts(a), y = pathParts(b);
+    size_t n = 0;
+    while (n < x.size() && n < y.size() && x[x.size() - 1 - n] == y[y.size() - 1 - n]) n++;
+    return static_cast<int>(n);
+}
 
 int shell(Machine &m) { return Session(m).run(); }
 

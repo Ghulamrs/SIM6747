@@ -61,11 +61,22 @@ public:
         p.file = i->second.srcFile; p.line = i->second.srcLine;
         return true;
     }
-    bool addressOfLine(const std::string &leaf, int line, uint32_t &addr, int &lineUsed) const override {
+    bool addressOfLine(const std::string &file, int line, uint32_t &addr, int &lineUsed) const override {
+        // the sources the file names: of those of its name, the ones that share the most of its path
+        std::map<std::string, int> shared;
+        int best = 0;
+        for (std::map<uint32_t, Instr>::const_iterator i = prog_.code.begin(); i != prog_.code.end(); ++i) {
+            const std::string &s = i->second.srcFile;
+            if (s.empty() || shared.count(s)) continue;
+            int n = dbg::sharedTail(s, file);
+            shared[s] = n;
+            if (n > best) best = n;
+        }
+        if (best == 0) return false;
         bool found = false;
         for (std::map<uint32_t, Instr>::const_iterator i = prog_.code.begin(); i != prog_.code.end(); ++i) {
             const Instr &in = i->second;
-            if (in.srcLine < line || leafOf(in.srcFile) != leaf) continue;
+            if (in.srcLine < line || in.srcFile.empty() || shared[in.srcFile] != best) continue;
             if (!found || in.srcLine < lineUsed) { found = true; lineUsed = in.srcLine; addr = i->first; }
         }
         return found;

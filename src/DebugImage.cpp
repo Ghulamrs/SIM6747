@@ -180,11 +180,19 @@ bool ImageMachine::positionAt(uint32_t pc, dbg::Position &p) const {
     return true;
 }
 
-bool ImageMachine::addressOfLine(const std::string &leaf, int line, uint32_t &addr, int &lineUsed) const {
+bool ImageMachine::addressOfLine(const std::string &file, int line, uint32_t &addr, int &lineUsed) const {
+    // the sources the file names: of those of its name, the ones that share the most of its path
+    std::vector<int> shared(table_.files.size(), 0);
+    int best = 0;
+    for (size_t k = 0; k < table_.files.size(); k++) {
+        shared[k] = dbg::sharedTail(table_.files[k], file);
+        if (shared[k] > best) best = shared[k];
+    }
+    if (best == 0) return false;
     bool found = false;
     for (std::map<uint32_t, LineRow>::const_iterator r = table_.rows.begin(); r != table_.rows.end(); ++r) {
         const LineRow &row = r->second;
-        if (!row.stmt || row.line < line || row.file < 0 || leafOf(table_.files[static_cast<size_t>(row.file)]) != leaf) continue;
+        if (!row.stmt || row.line < line || row.file < 0 || shared[static_cast<size_t>(row.file)] != best) continue;
         if (!found || row.line < lineUsed) { found = true; lineUsed = row.line; addr = row.addr; }
     }
     return found;
