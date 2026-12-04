@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
         }
         if (a == "--version") {
             // as every program of the toolchain answers it: its name, its number and what it is, then the copyright
-            std::printf("sim6747 1.14 - TMS320C6747 simulator, runs .out\n\xc2\xa9" "2026 G. R. Akhtar\n");
+            std::printf("sim6747 1.15 - TMS320C6747 simulator, runs .out\n\xc2\xa9" "2026 G. R. Akhtar\n");
             return 0;
         }
         if (isDirectory(a)) {
@@ -180,7 +180,8 @@ int main(int argc, char **argv) {
     cpu.setReg(Cpu::B3, 0xFC);
     cpu.setReg(Cpu::A4, static_cast<uint32_t>(argPtrs.size()));
     cpu.setReg(Cpu::B4, argvAt);
-    rt.setHeap(prog.dataEnd, layout.memoryBytes / 2);
+    // the heap ends before the interrupt controller's registers where a large -m would run it into them
+    rt.setHeap(prog.dataEnd, layout.memoryBytes / 2 < C6747Devices::IntcBase ? layout.memoryBytes / 2 : C6747Devices::IntcBase);
 
     // Dynamic initialisation before main: every .init_array entry, in order.
     for (size_t i = 0; i < prog.initArray.size(); i++)

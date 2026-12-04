@@ -1,6 +1,7 @@
 #include "Asm.h"
 #include "Cpu.h"
 #include "Isa.h"
+#include "Macros.h"
 
 #include <cctype>
 #include <cstdio>
@@ -31,6 +32,7 @@ struct Unit {
     std::vector<std::string> exported;      // .global / .weak names
     std::vector<std::string> weak;
     std::map<std::string, std::string> asg; // .asg register, name - cl6x's FP, DP and SP
+    std::map<std::string, int> named;       // a .sect of the program's own naming ("vectors") -> the kind it holds
     uint32_t size[SectionCount] = { 0, 0, 0, 0, 0, 0 };
     uint32_t base[SectionCount] = { 0, 0, 0, 0, 0, 0 };
     // The largest alignment a section asked for. The first pass aligns offsets within the section
@@ -279,6 +281,15 @@ struct Assembler {
             op.kind = Operand::Reg; op.reg = lo; op.reg2 = hi;
             return true;
         }
+        // A control register is an operand of MVC alone - and IRP or NRP where a B returns through one. In capitals, as
+        // TI writes them: a C function may be called isr, and `MVKL isr, B0` must name it.
+        {
+            const std::string mn = upper(ln.mnem);
+            const int c = Cpu::controlRegister(s);
+            if (c >= 0 && (mn == "MVC" || ((mn == "B" || mn == "BNOP" || mn == "RET") && (c == Cpu::IRP || c == Cpu::NRP)))) {
+                op.kind = Operand::Reg; op.reg = c; return true;
+            }
+        }
         if (regNumber(u, s, r)) { op.kind = Operand::Reg; op.reg = r; return true; }
         if (s[0] == '*') return memOperand(u, ln, s, resolve, op);
         op.kind = Operand::Imm;
@@ -307,7 +318,10 @@ struct Assembler {
         std::string rest = trim(body.substr(e));
         if (rest.compare(0, 2, "++") == 0) { op.mode = 3; rest = trim(rest.substr(2)); }
         else if (rest.compare(0, 2, "--") == 0) { op.mode = 4; rest = trim(rest.substr(2)); }
-        if (rest.empty()) { if (op.mode == 3 || op.mode == 4) { op.off = 1; op.scaled = true; } return true; }
+        // *R++ and *R--, and *++R and *--R as well, step by one unit where no count is written: `STW B0, *--B15`,
+        // as a vector table's slot pushes B0, stored at B15 and moved nothing until 1.6, and the LDW *B15++ that
+        // followed moved it up four bytes at every interrupt
+        if (rest.empty()) { if (op.mode != 0) { op.off = 1; op.scaled = true; } return true; }
         char open = rest[0], close = open == '(' ? ')' : ']';
         if ((open != '(' && open != '[') || rest.back() != close)
             return fail(u, ln, "bad offset in '" + s + "'");
@@ -342,6 +356,36 @@ struct Assembler {
         return true;
     }
 
+    // **A section of the program's own naming** - `.sect "vectors"`, as an interrupt vector table is written - is
+    // code where an instruction is written in it and data where none is: asm6x's rule, "the content, not the name".
+    static std::string bareSection(std::string n) {
+        if (n.size() >= 2 && n[0] == '"') n = n.substr(1, n.size() - 2);
+        return n;
+    }
+    static bool sectionOfUnit(const Unit &u, const std::string &n, int &sec) {
+        if (sectionOf(n, sec)) return true;
+        std::map<std::string, int>::const_iterator k = u.named.find(bareSection(n));
+        if (k == u.named.end()) return false;
+        sec = k->second;
+        return true;
+    }
+    static void nameSections(Unit &u) {
+        for (size_t i = 0; i < u.lines.size(); i++) {
+            const Line &ln = u.lines[i];
+            int known;
+            if (ln.mnem != ".sect" || ln.operands.empty() || sectionOf(ln.operands[0], known)) continue;
+            const std::string name = bareSection(ln.operands[0]);
+            if (name.empty() || (u.named.count(name) && u.named[name] == Text)) continue;
+            int kind = Data;
+            for (size_t k = i + 1; k < u.lines.size(); k++) {
+                const std::string &m = u.lines[k].mnem;
+                if (m == ".sect" || m == ".text" || m == ".data") break;
+                if (!m.empty() && m[0] != '.') { kind = Text; break; }
+            }
+            u.named[name] = kind;
+        }
+    }
+
     // .bits value, n and .field value, n: n bits of data, whole bytes only
     // here (cl6x writes a char array as .bits x, 8, a vtable slot as
     // .field f, 32 and padding as .bits 0, 24); .field aligns to its width.
@@ -355,6 +399,7 @@ struct Assembler {
     }
 
     bool passOne(Unit &u) {
+        nameSections(u);
         int sec = Text;
         for (const Line &ln : u.lines) {
             if (!ln.label.empty()) {
@@ -370,7 +415,7 @@ struct Assembler {
                 else if (m == ".data") sec = Data;
                 else if (m == ".sect") {
                     std::string n = ln.operands.empty() ? "" : ln.operands[0];
-                    if (!sectionOf(n, sec)) return fail(u, ln, "unknown section '" + n + "'");
+                    if (!sectionOfUnit(u, n, sec)) return fail(u, ln, "unknown section '" + n + "'");
                 } else if (m == ".asg") {
                     int r;
                     if (ln.operands.size() != 2 || !regNumber(u, ln.operands[0], r))
@@ -512,7 +557,7 @@ struct Assembler {
                 }
                 if (mn == ".text") sec = Text;
                 else if (mn == ".data") sec = Data;
-                else if (mn == ".sect") sectionOf(ln.operands[0], sec);
+                else if (mn == ".sect") sectionOfUnit(u, ln.operands[0], sec);
                 else if (mn == ".bits" || mn == ".field") {
                     int w; bitsWidth(u, ln, w);
                     if (mn == ".field" && w <= 4) at[sec] = alignUp(at[sec], static_cast<uint32_t>(w));
@@ -600,9 +645,14 @@ struct Assembler {
             Unit u; u.path = f;
             std::ifstream in(f.c_str());
             if (!in) { error = f + ": cannot open"; return false; }
-            std::string line;
-            int n = 0;
-            while (std::getline(in, line)) if (!parseLine(u, line, ++n)) return false;
+            // TI's macros are expanded first (Macros.h, asm6x's own): a hand-written source of a CCS project has them
+            std::vector<std::string> lines, expanded;
+            std::vector<int> origin;
+            std::string line, why;
+            while (std::getline(in, line)) lines.push_back(line);
+            const size_t cut = f.find_last_of("/\\");
+            if (!expandMacros(lines, expanded, origin, why, cut == std::string::npos ? std::string() : f.substr(0, cut))) { error = f + ": " + why; return false; }
+            for (size_t k = 0; k < expanded.size(); k++) if (!parseLine(u, expanded[k], origin[k])) return false;
             units.push_back(u);
         }
         for (Unit &u : units) if (!passOne(u)) return false;

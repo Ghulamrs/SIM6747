@@ -135,11 +135,19 @@ uint32_t Session::framePc(size_t k) const {
     return frames_[frames_.size() - k].returnPc;
 }
 
+// An interrupt service routine's code is under <name>$body, its entry under the name the program wrote (c90 1.10,
+// cpp11 1.93): a stop inside it is told by that name.
+static std::string written(std::string fn) {
+    if (fn.size() > 5 && fn.compare(fn.size() - 5, 5, "$body") == 0) fn.erase(fn.size() - 5);
+    return fn;
+}
+
 // "main () at t.c:6", or with the address in front as gdb writes a stop that is not at a line's start.
 std::string Session::place(uint32_t pc, bool withAddress) {
     std::string fn, out;
     uint32_t entry = 0;
     if (!m_.functionAt(pc, fn, entry)) fn = "??";
+    fn = written(fn);
     char buf[32];
     if (withAddress) { std::snprintf(buf, sizeof buf, "0x%08x in ", pc); out += buf; }
     out += fn + " ()";
@@ -294,7 +302,7 @@ void Session::cmdInfoBreak() {
         std::snprintf(buf, sizeof buf, "%-7d breakpoint     keep y   0x%08x in ", b.id, b.addr);
         std::string fn; uint32_t entry = 0;
         if (!m_.functionAt(b.addr, fn, entry)) fn = "??";
-        line(buf + fn + " at " + b.file + ":" + std::to_string(b.line));
+        line(buf + written(fn) + " at " + b.file + ":" + std::to_string(b.line));
     }
 }
 

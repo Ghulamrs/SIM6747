@@ -9,6 +9,7 @@
 
 #include "C6xDecode.h"
 #include "C6xMem.h"
+#include "Devices.h"
 
 #include <cstdint>
 #include <functional>
@@ -110,6 +111,13 @@ private:
     struct Branch { uint64_t at; uint32_t target; };
     std::vector<Branch> branches_;
     int nopLeft_ = 0;                    // cycles the current packet's multi-cycle NOP still holds
+    // ---- interrupts (SPRUFE8 chapter 5) and the devices that raise them (Devices.h), as the assembly machine has
+    // them: Timer64P0 and the interrupt controller, clocked a cycle at a time once a program has touched them
+    ::C6747Devices dev_;
+    bool idle_ = false;                  // IDLE: no packet issues until an interrupt is taken
+    uint64_t interrupts_ = 0;
+    bool interruptDue() const;
+    void takeInterrupt();
 
     void cycleEnd();
     void issue(const std::vector<const Insn *> &packet, uint32_t packetPc, uint32_t nextPc, bool fromBuffer);

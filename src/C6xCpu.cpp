@@ -154,6 +154,14 @@ void Cpu6x::cycleEnd() {
             MemOp &m = memops_[i];
             if (m.at != c || m.store != (pass == 1)) { i++; continue; }
             if (watching && !watches.empty()) watchHit(m.addr, m.size, m.store, m.value);
+            if (m.size == 4 && (m.addr & 3) == 0 && ::C6747Devices::owns(m.addr)) {
+                // a register of Timer0 or the interrupt controller, in place of memory
+                if (!m.store) writeReg(m.reg, dev_.read(m.addr), m.landAt, m.by);
+                else cr_[CR_IFR] |= dev_.write(m.addr, uint32_t(m.value));
+                memops_[i] = memops_.back();
+                memops_.pop_back();
+                continue;
+            }
             if (!m.store) {
                 uint64_t v = 0;
                 switch (m.size) {
@@ -179,11 +187,55 @@ void Cpu6x::cycleEnd() {
             memops_.pop_back();
         }
     land(c);
+    if (dev_.used()) cr_[CR_IFR] |= dev_.clock();
     cycle_++;
+}
+
+// An interrupt is taken between packets when it is flagged and enabled, GIE and NMIE are set, no branch is in
+// flight - none is taken in a branch's delay slots (SPRUFE8 5.4.1) - and the loop buffer is not running.
+bool Cpu6x::interruptDue() const {
+    return (cr_[CR_IFR] & cr_[CR_IER] & 0xfff0u) != 0 && (cr_[CR_CSR] & 1u) != 0 && (cr_[CR_IER] & 2u) != 0 &&
+           branches_.empty() && !lp_.active;
+}
+
+// Taking it (SPRUFE8 5.4.2): what is in flight completes while the vector is fetched; IRP takes the packet that
+// would have run, PGIE takes GIE, GIE and the flag are cleared, and the PC goes to the interrupt's eight-word slot
+// of the table ISTP names. The lowest number is the highest priority.
+void Cpu6x::takeInterrupt() {
+    const uint32_t due = cr_[CR_IFR] & cr_[CR_IER] & 0xfff0u;
+    int n = 4;
+    while (!(due & (1u << n))) n++;
+    drain();
+    for (int k = 0; k < 6; k++) cycleEnd();
+    cr_[CR_IRP] = pc_;
+    cr_[CR_CSR] = (cr_[CR_CSR] & ~3u) | ((cr_[CR_CSR] & 1u) << 1);
+    cr_[CR_IFR] &= ~(1u << n);
+    cr_[CR_ISTP] = (cr_[CR_ISTP] & 0xfffffc00u) | (uint32_t(n) << 5);
+    if ((cr_[CR_ISTP] & 0xfffffc00u) == 0 || !mem_.mapped(cr_[CR_ISTP])) {
+        stopped_ = true;
+        why_ = "interrupt " + std::to_string(n) + " with no vector table: ISTP was never set - MVC the table's address into it";
+        return;
+    }
+    idle_ = false;
+    interrupts_++;
+    pc_ = cr_[CR_ISTP];
 }
 
 bool Cpu6x::step() {
     if (stopped_) return false;
+    if (interruptDue()) { takeInterrupt(); return !stopped_; }
+    if (idle_) {
+        // IDLE ends when an interrupt is taken: a cycle passes, unless none ever could be
+        const bool off = !(cr_[CR_CSR] & 1u) || !(cr_[CR_IER] & 2u) || (cr_[CR_IER] & 0xfff0u) == 0;
+        if (off || ((cr_[CR_IFR] & cr_[CR_IER] & 0xfff0u) == 0 && !dev_.counting())) {
+            stopped_ = true;
+            why_ = off ? "IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU"
+                       : "IDLE with no timer counting: nothing will wake the CPU";
+            return false;
+        }
+        cycleEnd();
+        return true;
+    }
     if (lp_.active) { loopCycle(); return !stopped_; }
     if (beforeIssue && !beforeIssue(pc_)) return false;
     uint32_t next = 0;
@@ -295,7 +347,7 @@ void Cpu6x::issue(const std::vector<const Insn *> &packet, uint32_t packetPc, ui
         else if ((op.mn == MN_BNOP || op.mn == MN_ADDKPC) && in->noperands >= 2) hold = int(in->op[in->noperands - 1].value);
         else if (op.mn == MN_CALLP) hold = 5;
         if (in->prot && (op.flags & K_LOAD)) hold = std::max(hold, 4);
-        if (op.mn == MN_IDLE && !fromBuffer) { stopped_ = true; why_ = "IDLE: the CPU waits for an interrupt, and none is modelled"; return; }
+        if (op.mn == MN_IDLE && !fromBuffer) { idle_ = true; continue; }     // step() waits for the interrupt
         if (!fromBuffer) nopLeft_ = std::max(nopLeft_, hold);
         if (op.mn == MN_NOP) continue;
         if (!predicate(*in, c)) continue;

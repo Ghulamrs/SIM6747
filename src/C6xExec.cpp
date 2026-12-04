@@ -555,6 +555,7 @@ void Cpu6x::execute(const Exec &x) {
             bool nrp = std::strcmp(in.op[0].text, "NRP") == 0;
             branch(nrp ? cr_[CR_NRP] : cr_[CR_IRP]);
             if (!nrp) cr_[CR_CSR] = (cr_[CR_CSR] & ~1u) | ((cr_[CR_CSR] >> 1) & 1);   // B IRP: GIE = PGIE
+            else cr_[CR_IER] |= 2u;                                                    // B NRP: NMIE is set again
         } else branch(in.op[0].kind == Operand::Reg ? S(0) : uint32_t(in.op[0].value));
         break;
     case MN_BNOP: branch(in.op[0].kind == Operand::Reg ? S(0) : uint32_t(in.op[0].value)); break;
@@ -575,9 +576,11 @@ void Cpu6x::execute(const Exec &x) {
             uint32_t v = S(0);
             uint64_t at = x.issue;
             if (cr == CR_ILC || cr == CR_RILC) at = x.issue + 3;       // seen by the loop buffer four cycles on (SPRUFE8 7.9.7)
-            if (cr == CR_ISR) { cr_[CR_IFR] |= v; break; }
-            if (cr == CR_ICR) { cr_[CR_IFR] &= ~v; break; }
+            if (cr == CR_ISR) { cr_[CR_IFR] |= v & 0xfff0u; break; }
+            if (cr == CR_ICR) { cr_[CR_IFR] &= ~(v & 0xfff0u); break; }
             if (cr == CR_CSR) v = (cr_[CR_CSR] & 0xffff0000u) | (v & 0xffffu);
+            if (cr == CR_IER) v = (v & 0xfffeu) | 1u | (cr_[CR_IER] & 2u);            // NMIE is set, never cleared, by a program
+            if (cr == CR_ISTP) v = (v & 0xfffffc00u) | (cr_[CR_ISTP] & 0x3e0u);      // the table's base; HPEINT is the CPU's
             writeReg(64 + cr, v, at, &in);
         } else {
             int cr = ctrlOf(in.op[0].value);

@@ -95,6 +95,7 @@ static bool isaRanges(const Instr &in, std::string &why) {
                         : e->op == Op::LDH || e->op == Op::LDHU || e->op == Op::STH ? 2
                         : e->op == Op::LDDW || e->op == Op::STDW || e->op == Op::LDNDW || e->op == Op::STNDW ? 8 : 4;
         long long off = m.off < 0 ? -m.off : m.off;
+        if (m.scaled) off *= width;      // *+B15[2] is two words on: the count is in units, as a hand writes it
         long long units = m.base == Cpu::B + 14 || m.base == Cpu::B15 ? 32767 : 31;   // ucst15 from DP or SP
         if (off % width != 0 || off > units * width) {
             why = "the offset of '" + in.mnem + "' is not " + std::to_string(width) + "-byte units within " +

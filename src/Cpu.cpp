@@ -12,6 +12,80 @@
 
 Cpu::Cpu(Program &prog, Runtime &rt) : prog_(prog), rt_(rt) {
     std::memset(r_, 0, sizeof r_);
+    r_[CSR] = 0x44010100u;      // as sim6747's core resets it: little-endian, interrupts off
+    r_[IER] = 1;                // the reset interrupt alone; NMIE is the program's to set
+}
+
+// ---- control registers, interrupts, devices ---------------------------------------
+static const char *const kControlNames[] = { "AMR", "CSR", "IFR", "ISR", "ICR", "IER", "ISTP", "IRP", "NRP", "TSCL", "TSCH",
+    "REP", "DNUM", "FADCR", "FAUCR", "FMCR", "SSR", "GPLYA", "GPLYB", "GFPGFR", "TSR", "ITSR", "NTSR", "EFR", "ECR", "IERR", "PCE1" };
+int Cpu::controlRegister(const std::string &name) {
+    for (int i = 0; i < RegCount - AMR; i++) if (name == kControlNames[i]) return AMR + i;
+    return -1;
+}
+const char *Cpu::controlName(int r) { return r >= AMR && r < RegCount ? kControlNames[r - AMR] : "?"; }
+
+// The timer and the interrupt controller are clocked when something looks: before a packet, before a load or a
+// store reaches them, before IFR is read. A program that never touches them never pays for them.
+void Cpu::syncDevices() {
+    if (!dev_.used()) { devCycle_ = cycle_; return; }
+    for (; devCycle_ < cycle_; devCycle_++) r_[IFR] |= dev_.clock();
+}
+
+uint32_t Cpu::control(int reg) {
+    switch (reg) {
+    case IFR: syncDevices(); return r_[IFR];
+    case ISR: case ICR: fault(std::string(controlName(reg)) + " is written only: IFR holds the flags it sets and clears");
+    case TSCL: return static_cast<uint32_t>(cycle_);
+    case TSCH: return static_cast<uint32_t>(cycle_ >> 32);
+    default: return r_[reg];
+    }
+}
+
+// MVC to a control register, with what each lets a program write (SPRUFE8 2.8).
+void Cpu::setControl(int reg, uint32_t v) {
+    switch (reg) {
+    case CSR: r_[CSR] = (r_[CSR] & 0xffff0100u) | (v & 0x0000feffu); return;     // the CPU's id and its endianness stay
+    case IFR: fault("IFR is read only: write ISR to set a flag and ICR to clear one");
+    case ISR: syncDevices(); r_[IFR] |= v & 0xfff0u; return;
+    case ICR: syncDevices(); r_[IFR] &= ~(v & 0xfff0u); return;
+    case IER: r_[IER] = (v & 0xfffeu) | 1u | (r_[IER] & 2u); return;             // NMIE is set, never cleared, by a program
+    case ISTP: r_[ISTP] = (v & 0xfffffc00u) | (r_[ISTP] & 0x3e0u); return;       // the table's base; HPEINT is the CPU's
+    case TSCL: case TSCH: case DNUM: case PCE1: case EFR: return;                // the count runs from the start here
+    default: r_[reg] = v; return;
+    }
+}
+
+// An interrupt is taken between packets when it is flagged and enabled, GIE and NMIE are set, and no branch is
+// in flight - the core does not take one in a branch's delay slots (SPRUFE8 5.4.1) - nor the loop buffer running.
+bool Cpu::interruptDue() const {
+    return (r_[IFR] & r_[IER] & 0xfff0u) != 0 && (r_[CSR] & 1u) != 0 && (r_[IER] & 2u) != 0 && branches_.empty() &&
+           !lp_.active && pc_ >= prog_.textBase;
+}
+
+// Taking it (SPRUFE8 5.4.2): what is in flight lands - the instructions past E1 complete while the vector is
+// fetched - then IRP takes the packet that would have run, PGIE takes GIE, GIE and the flag are cleared, and the
+// PC goes to the interrupt's eight-word slot of the table ISTP names. The lowest number is the highest priority.
+void Cpu::takeInterrupt() {
+    const uint32_t due = r_[IFR] & r_[IER] & 0xfff0u;
+    int n = 4;
+    while (!(due & (1u << n))) n++;
+    for (int k = 0; k < 64 && (k < 6 || !pending_.empty() || !deferred_.empty()); k++) tick();
+    r_[IRP] = pc_;
+    r_[CSR] = (r_[CSR] & ~3u) | ((r_[CSR] & 1u) << 1);
+    r_[IFR] &= ~(1u << n);
+    r_[ISTP] = (r_[ISTP] & 0xfffffc00u) | (static_cast<uint32_t>(n) << 5);
+    const uint32_t vector = r_[ISTP];
+    idle_ = false;
+    interrupts_++;
+    if (trace_) std::fprintf(stderr, "%8llu interrupt %d: from %s to its vector 0x%x\n", static_cast<unsigned long long>(cycle_), n, where(pc_).c_str(), vector);
+    if (!prog_.code.count(vector)) {
+        char at[16]; std::snprintf(at, sizeof at, "0x%x", vector);
+        fault("interrupt " + std::to_string(n) + " has no instruction at its vector, " + at + ((r_[ISTP] & 0xfffffc00u) == 0
+              ? " - ISTP was never set: MVC the address of the vector table into it"
+              : " - the table ISTP names must be aligned to 1024 bytes, with eight words for each interrupt"));
+    }
+    pc_ = vector;
 }
 
 // ---- memory ------------------------------------------------------------------
@@ -22,16 +96,25 @@ void Cpu::check(uint32_t a, int size, bool aligned) {
     // a null pointer, and a small offset from one, faults here as there.
     if (a < prog_.textBase)
         fault("memory access at " + std::to_string(a) + " is through a null pointer");
+    if (C6747Devices::owns(a))
+        fault("a register of Timer0 or the interrupt controller is read and written as an aligned 32-bit word, and this is a " +
+              std::to_string(size) + "-byte access at " + std::to_string(a));
     if (aligned && (a % size) != 0)
         fault("a " + std::to_string(size) + "-byte access at " + std::to_string(a) + " is not aligned");
 }
 uint8_t Cpu::load8(uint32_t a) { check(a, 1, false); return prog_.memory[a]; }
 uint16_t Cpu::load16(uint32_t a) { check(a, 2, true); return rd16(prog_.memory, a); }
-uint32_t Cpu::load32(uint32_t a) { check(a, 4, true); return rd32(prog_.memory, a); }
+uint32_t Cpu::load32(uint32_t a) {
+    if (C6747Devices::owns(a) && (a & 3) == 0) { syncDevices(); return dev_.read(a); }
+    check(a, 4, true); return rd32(prog_.memory, a);
+}
 uint64_t Cpu::load64(uint32_t a) { check(a, 8, true); return rd32(prog_.memory, a) | (uint64_t(rd32(prog_.memory, a + 4)) << 32); }
 void Cpu::store8(uint32_t a, uint8_t v) { check(a, 1, false); prog_.memory[a] = v; }
 void Cpu::store16(uint32_t a, uint16_t v) { check(a, 2, true); wr16(prog_.memory, a, v); }
-void Cpu::store32(uint32_t a, uint32_t v) { check(a, 4, true); wr32(prog_.memory, a, v); }
+void Cpu::store32(uint32_t a, uint32_t v) {
+    if (C6747Devices::owns(a) && (a & 3) == 0) { syncDevices(); r_[IFR] |= dev_.write(a, v); devCycle_ = cycle_; return; }
+    check(a, 4, true); wr32(prog_.memory, a, v);
+}
 void Cpu::store64(uint32_t a, uint64_t v) { check(a, 8, true); wr32(prog_.memory, a, uint32_t(v)); wr32(prog_.memory, a + 4, uint32_t(v >> 32)); }
 std::string Cpu::readString(uint32_t a) {
     std::string s;
@@ -83,6 +166,7 @@ void Cpu::write(std::vector<Pending> &w, int reg, uint32_t v, int delay) {
 static std::string regName(int r) {
     if (r == Cpu::ILC) return "ILC";
     if (r == Cpu::RILC) return "RILC";
+    if (r >= Cpu::AMR) return Cpu::controlName(r);
     return (r < Cpu::B ? "A" : "B") + std::to_string(r % Cpu::B);
 }
 static std::string lineOf(const Instr *in) {
@@ -222,7 +306,11 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
     }
 
     switch (e->op) {
-    case Op::NOP: case Op::IDLE: case Op::DINT: case Op::RINT: return;
+    case Op::NOP: return;
+    // IDLE waits for an interrupt (stepOne); DINT and RINT put GIE away in TSR's SGIE and bring it back.
+    case Op::IDLE: idle_ = true; return;
+    case Op::DINT: r_[TSR] = (r_[TSR] & ~4u) | ((r_[CSR] & 1u) << 2); r_[CSR] &= ~1u; return;
+    case Op::RINT: r_[CSR] = (r_[CSR] & ~1u) | ((r_[TSR] >> 2) & 1u); return;
     case Op::MVD: write(w, dst, s1, d); return;
     case Op::SWE: fault("SWE: a software exception"); return;
     case Op::MVK:  write(w, dst, static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(s1 & 0xffff))), 0); return;
@@ -282,6 +370,9 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
     case Op::SUBAW: write(w, dst, s1 - s2 * 4, 0); return;
     case Op::MVC:
         // To ILC or RILC: visible to the loop buffer four cycles on (SPRUFE8 7.9.7); from one, now.
+        // A control register is read and written as the MVC issues; the interrupt it lets in comes after the packet.
+        if (o[0].reg >= AMR) s1 = control(o[0].reg);
+        if (dst >= AMR) { setControl(dst, s1); return; }
         if (dst >= ILC) write(w, dst, s1, 3); else write(w, dst, s1, 0);
         return;
     case Op::SPLOOP: case Op::SPLOOPD: case Op::SPLOOPW: case Op::SPKERNEL: case Op::SPKERNELR:
@@ -323,6 +414,9 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
     case Op::B: case Op::RET: case Op::CALL: case Op::BNOP: case Op::RETNOP:
         // CALL's return address is ADDKPC's to compute, and BNOP's NOPs are
         // the packet's concern - the branch itself is B either way.
+        // B IRP ends an interrupt service routine: GIE takes PGIE back. B NRP ends the NMI's: NMIE is set again.
+        if (o[0].kind == Operand::Reg && o[0].reg == IRP) r_[CSR] = (r_[CSR] & ~1u) | ((r_[CSR] >> 1) & 1u);
+        if (o[0].kind == Operand::Reg && o[0].reg == NRP) r_[IER] |= 2u;
         branched = true;
         target = s1;
         return;
@@ -697,6 +791,17 @@ std::vector<Cpu::ProfileRow> Cpu::profile() const {
 }
 
 void Cpu::stepOne() {
+    syncDevices();
+    if (interruptDue()) { takeInterrupt(); return; }
+    if (idle_) {
+        // IDLE ends when an interrupt is taken: a cycle passes, unless none ever could be
+        if (!(r_[CSR] & 1u) || !(r_[IER] & 2u) || (r_[IER] & 0xfff0u) == 0)
+            fault("IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU");
+        if ((r_[IFR] & r_[IER] & 0xfff0u) == 0 && !dev_.counting())
+            fault("IDLE with no timer counting: nothing will wake the CPU");
+        tick();
+        return;
+    }
     if (lp_.active) { loopCycle(); return; }
     if (pc_ >= prog_.textBase) { executePacket(); return; }
     if (pc_ == 0xFC) { exitWith(static_cast<int>(r_[A4])); return; }

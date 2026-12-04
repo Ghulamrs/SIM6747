@@ -4,6 +4,7 @@
 // pipeline's one visible property - a result lands some cycles after its instruction issues, and
 // a branch takes effect five packets after it - which is what the NOPs in the emitted code are for. The rest of the model is in README.md, "What it models".
 
+#include "Devices.h"
 #include "Program.h"
 
 #include <cstdint>
@@ -71,11 +72,19 @@ public:
     static const int A4 = 4, B3 = 32 + 3, B4 = 32 + 4, B15 = 32 + 15, A15 = 15;
     // The loop buffer's inner loop count and its reload copy, numbered after the files for MVC.
     static const int ILC = 64, RILC = 65;
+    // The control registers MVC reads and writes (SPRUFE8 table 2-4), numbered after those. CSR, IFR, ISR, ICR, IER,
+    // ISTP, IRP and NRP are the interrupt machinery's; TSCL and TSCH read the cycle count; the rest are words kept.
+    enum { AMR = 66, CSR, IFR, ISR, ICR, IER, ISTP, IRP, NRP, TSCL, TSCH, REP, DNUM, FADCR, FAUCR, FMCR, SSR, GPLYA,
+           GPLYB, GFPGFR, TSR, ITSR, NTSR, EFR, ECR, IERR, PCE1, RegCount };
+    static int controlRegister(const std::string &name);   // by its name in capitals; -1 if it is none
+    static const char *controlName(int r);
+    // Interrupts taken since the start, and the timer and interrupt controller a load or store may reach.
+    uint64_t interrupts() const { return interrupts_; }
 
 private:
     Program &prog_;
     Runtime &rt_;
-    uint32_t r_[66];
+    uint32_t r_[RegCount];
     uint32_t pc_ = 0;
     uint32_t packetEnd_ = 0;       // the address after the packet executing - a call's return
     uint64_t cycle_ = 0;
@@ -150,4 +159,15 @@ private:
     uint32_t value(const Instr &in, const Operand &o);
     uint32_t address(const Instr &in, const Operand &o, int size, std::vector<Pending> &w);
     void check(uint32_t a, int size, bool aligned);
+
+    // ---- interrupts (SPRUFE8 chapter 5) and the devices that raise them (Devices.h) ----
+    C6747Devices dev_;
+    uint64_t devCycle_ = 0;            // the cycle the devices have been clocked to
+    uint64_t interrupts_ = 0;
+    bool idle_ = false;                // IDLE: no packet issues until an interrupt is taken
+    void syncDevices();                // clock them up to this cycle; what they raise goes into IFR
+    uint32_t control(int reg);         // MVC from a control register
+    void setControl(int reg, uint32_t v);
+    bool interruptDue() const;
+    void takeInterrupt();
 };
