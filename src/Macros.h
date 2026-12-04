@@ -53,7 +53,9 @@ inline std::string withoutComment(const std::string &line) {
 struct Parts { std::string label, word, rest; };
 inline Parts split(const std::string &line) {
     Parts p;
-    const std::string s = withoutComment(line);
+    // a line read where '\r' is kept (not Windows' text mode) ends a CRLF file's `.endm` with it
+    std::string s = withoutComment(line);
+    while (!s.empty() && s[s.size() - 1] == '\r') s.erase(s.size() - 1);
     size_t i = 0;
     if (!s.empty() && s[0] != ' ' && s[0] != '\t') {
         while (i < s.size() && s[i] != ' ' && s[i] != '\t' && s[i] != ':') i++;

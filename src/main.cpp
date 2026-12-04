@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
         }
         if (a == "--version") {
             // as every program of the toolchain answers it: its name, its number and what it is, then the copyright
-            std::printf("sim6747 1.15 - TMS320C6747 simulator, runs .out\n\xc2\xa9" "2026 G. R. Akhtar\n");
+            std::printf("sim6747 1.16 - TMS320C6747 simulator, runs .out\n\xc2\xa9" "2026 G. R. Akhtar\n");
             return 0;
         }
         if (isDirectory(a)) {
