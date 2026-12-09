@@ -31,6 +31,8 @@ enum class Op {
     ADDSP, SUBSP, MPYSP, CMPEQSP, CMPLTSP, CMPGTSP, ABSSP, INTSP, INTSPU, SPINT, SPTRUNC, SPDP, RCPSP,
     // double precision
     ADDDP, SUBDP, MPYDP, CMPEQDP, CMPLTDP, CMPGTDP, ABSDP, INTDP, INTDPU, DPINT, DPTRUNC, DPSP, RCPDP,
+    // the software breakpoint, SWBP n (vm6747 1.7, sim6747 1.10): TI's board libraries stop the program with it
+    SWBP,
     Count
 };
 

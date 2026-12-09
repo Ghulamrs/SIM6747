@@ -344,6 +344,8 @@ std::string formatInsn(const CodeReader &mem, const Insn &in) {
     if (in.header) {
         char b[48]; std::snprintf(b, sizeof b, ".fphead 0x%08x", in.word); return b;
     }
+    unsigned swbp = 0;
+    if (isSwbp(in, &swbp)) return "SWBP " + std::to_string(swbp);
     if (in.opIndex < 0) {
         char b[48]; std::snprintf(b, sizeof b, in.size == 2 ? ".half 0x%04x" : ".word 0x%08x", in.word & (in.size == 2 ? 0xffff : 0xffffffffu));
         return b;

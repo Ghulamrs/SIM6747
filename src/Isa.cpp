@@ -22,7 +22,7 @@ static const IsaEntry kIsa[] = {
     { "LDW", Op::LDW, 4 }, { "LDDW", Op::LDDW, 4 }, { "LDNW", Op::LDNW, 4 }, { "LDNDW", Op::LDNDW, 4 },
     { "STB", Op::STB, 0 }, { "STH", Op::STH, 0 }, { "STW", Op::STW, 0 }, { "STDW", Op::STDW, 0 },
     { "STNW", Op::STNW, 0 }, { "STNDW", Op::STNDW, 0 },
-    { "B", Op::B, 5 }, { "CALLP", Op::CALLP, 0 }, { "NOP", Op::NOP, 0 }, { "SWE", Op::SWE, 0 }, { "IDLE", Op::IDLE, 0 },
+    { "B", Op::B, 5 }, { "CALLP", Op::CALLP, 0 }, { "NOP", Op::NOP, 0 }, { "SWE", Op::SWE, 0 }, { "IDLE", Op::IDLE, 0 }, { "SWBP", Op::SWBP, 0 },
     { "DINT", Op::DINT, 0 }, { "RINT", Op::RINT, 0 }, { "MVD", Op::MVD, 3 },
     { "BNOP", Op::BNOP, 5 }, { "RETNOP", Op::RETNOP, 5 }, { "RET", Op::RET, 5 }, { "CALL", Op::CALL, 5 }, { "CALLRET", Op::B, 5 }, { "ADDKPC", Op::ADDKPC, 0 },
     { "SPLOOP", Op::SPLOOP, 0 }, { "SPLOOPD", Op::SPLOOPD, 0 }, { "SPLOOPW", Op::SPLOOPW, 0 },
@@ -116,6 +116,7 @@ bool isaCheck(const Instr &in, std::string &why) {
     switch (e->op) {
     case Op::NOP: ok = n <= 1 && (n == 0 || isImm(o[0])); break;
     case Op::SWE: case Op::IDLE: case Op::DINT: case Op::RINT: ok = n == 0; break;
+    case Op::SWBP: ok = n == 1 && isImm(o[0]); break;
     case Op::MVD: ok = n == 2 && isReg(o[0]) && isReg(o[1]); break;
     case Op::B: case Op::CALLP: case Op::RET: case Op::CALL: ok = n >= 1 && (isImm(o[0]) || isReg(o[0])); break;
     case Op::BNOP: case Op::RETNOP: ok = n == 2 && (isImm(o[0]) || isReg(o[0])) && isImm(o[1]); break;

@@ -65,6 +65,15 @@ bool parallelWithPrevious(const CodeReader &mem, uint32_t addr);
 // bars and address are the caller's.
 std::string formatInsn(const CodeReader &mem, const Insn &in);
 
+// SWBP n, the software breakpoint (1.10): a debugger's stop, which the opcode tables - binutils' - do not hold, so
+// it decodes as no instruction and is told by its word: 0x1001E000 with n, five bits, at bit 18, as TI's asm6x 8.2.2
+// writes it. The p- and s-bits are its own.
+inline bool isSwbp(const Insn &in, unsigned *n) {
+    if (in.size != 4 || in.header || (in.word & 0xFF83FFFCu) != 0x1001E000u) return false;
+    if (n) *n = (in.word >> 18) & 31u;
+    return true;
+}
+
 std::string regName(int r);
 
 } // namespace c6x

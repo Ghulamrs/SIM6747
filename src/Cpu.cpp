@@ -313,6 +313,9 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
     case Op::RINT: r_[CSR] = (r_[CSR] & ~1u) | ((r_[TSR] >> 2) & 1u); return;
     case Op::MVD: write(w, dst, s1, d); return;
     case Op::SWE: fault("SWE: a software exception"); return;
+    // SWBP n: a debugger halts here; a run ends, as CCS's would stop, and says so
+    case Op::SWBP: fault("SWBP " + std::to_string(s1) + ", a software breakpoint - the program stops here, where a debugger "
+                         "would halt"); return;
     case Op::MVK:  write(w, dst, static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(s1 & 0xffff))), 0); return;
     case Op::MVKL: write(w, dst, static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(s1 & 0xffff))), 0); return;
     case Op::MVKH: write(w, dst, (s1 & 0xffff0000u) | (r_[dst] & 0xffff), 0); return;

@@ -335,6 +335,10 @@ void Cpu6x::issue(const std::vector<const Insn *> &packet, uint32_t packetPc, ui
     cr_[CR_PCE1] = packetPc & ~31u;
     const Insn *sploop = nullptr;
     for (const Insn *in : packet) {
+        unsigned swbp = 0;
+        // SWBP (1.10): a debugger halts here; a run ends, as CCS's would stop, and says so
+        if (isSwbp(*in, &swbp)) { fault("SWBP " + std::to_string(swbp) + ", a software breakpoint - the program stops here, "
+                                        "where a debugger would halt", in); return; }
         if (in->opIndex < 0) { fault("an undefined instruction word", in); return; }
         const Opcode &op = *in->opc();
         if (op.mn == MN_SPLOOP || op.mn == MN_SPLOOPD || op.mn == MN_SPLOOPW) { sploop = in; continue; }
