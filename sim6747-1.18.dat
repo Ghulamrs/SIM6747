@@ -1,0 +1,48 @@
+©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.18
+Release seal, version 1.18, sealed 16-12-2026
+Written by tools/seal; check it with `tools/seal check`.
+CRC32  size  file - 41 files, seal 39A8C474
+------------------------------------------------------------------
+FFA3CCC7     37645  src/Asm.cpp
+7E57EAB1       993  src/Asm.h
+55E28444     18682  src/C6xCpu.cpp
+6108A3BD      8177  src/C6xCpu.h
+03834136     20621  src/C6xDecode.cpp
+5B5F525D      3731  src/C6xDecode.h
+3050C314      3659  src/C6xDis.cpp
+880EFBE4       132  src/C6xDis.h
+00F02D61     35140  src/C6xExec.cpp
+6B726249     19052  src/C6xHost.cpp
+482ACDF1       192  src/C6xHost.h
+9BE41FB7      9013  src/C6xHostIo.cpp
+A500E550      2038  src/C6xHostIo.h
+0CD33A65     15277  src/C6xImage.cpp
+8197DECC      2201  src/C6xImage.h
+4D5B5319      2241  src/C6xIsa.cpp
+DB035892      4446  src/C6xIsa.h
+0AA0C52A     10003  src/C6xLoop.cpp
+4C414C0D      4429  src/C6xMem.cpp
+BC6C633E      2666  src/C6xMem.h
+FCEB5DE6    192188  src/C6xOpcodes.inc
+4F25D777     15678  src/C6xServe.cpp
+178238A7       125  src/C6xServe.h
+0DF8DD17     44117  src/Cpu.cpp
+6037C3FC      9473  src/Cpu.h
+C59CFC11     51200  src/Debug.cpp
+F60BF14B      7848  src/Debug.h
+068265E5      1912  src/DebugC6x.cpp
+191DBEFF       770  src/DebugC6x.h
+B3D628C8     15771  src/DebugImage.cpp
+EAEE831D      3237  src/DebugImage.h
+3BC1ED8D      7554  src/DebugVm.cpp
+F055D215       299  src/DebugVm.h
+9E36C25F      8677  src/Devices.h
+3BCCE6F2     11235  src/Isa.cpp
+7459317A      2237  src/Isa.h
+27A639F8     11311  src/Macros.h
+82C1DAAD      3582  src/Program.h
+6B4FBCC9     81333  src/Runtime.cpp
+23AFC0A2      4947  src/Runtime.h
+BD457BF6      9946  src/main.cpp
+------------------------------------------------------------------
+Sealed on 16-12-2026
