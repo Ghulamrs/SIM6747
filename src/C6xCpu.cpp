@@ -309,11 +309,19 @@ void Cpu6x::flushStores() {
         if (!m.store) { i++; continue; }
         if (watching && !watches.empty()) watchHit(m.addr, m.size, true, m.value);
         uint64_t v = m.value;
-        switch (m.size) {
-        case 1: mem_.write8(m.addr, uint8_t(v)); break;
-        case 2: mem_.write16(m.addr, uint16_t(v)); break;
-        case 4: mem_.write32(m.addr, uint32_t(v)); break;
-        default: mem_.write64(m.addr, v); break;
+        // 1.11: routed as cycleEnd's E3 routes it - a word at a Timer0 or interrupt-controller register goes to the
+        // device, not into plain memory, so a debugger that reads at a stop just after `TCR = 0x80` leaves the timer
+        // started; and a store over code has its fetch packets read again
+        if (m.size == 4 && (m.addr & 3) == 0 && ::C6747Devices::owns(m.addr)) cr_[CR_IFR] |= dev_.write(m.addr, uint32_t(v));
+        else {
+            switch (m.size) {
+            case 1: mem_.write8(m.addr, uint8_t(v)); break;
+            case 2: mem_.write16(m.addr, uint16_t(v)); break;
+            case 4: mem_.write32(m.addr, uint32_t(v)); break;
+            default: mem_.write64(m.addr, v); break;
+            }
+            codeWritten(m.addr);
+            if (m.size == 8) codeWritten(m.addr + 7);
         }
         memops_[i] = memops_.back();
         memops_.pop_back();
