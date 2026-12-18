@@ -1,0 +1,5 @@
+# project: ./bad-call
+run
+backtrace
+info locals
+continue

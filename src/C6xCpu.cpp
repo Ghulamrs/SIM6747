@@ -59,7 +59,12 @@ std::vector<const Insn *> Cpu6x::executePacket(uint32_t pc, uint32_t &next) {
         const std::vector<Insn> &fp = fetchPacket(a & ~31u);
         const Insn *in = nullptr;
         for (const Insn &x : fp) if (x.addr == a) { in = &x; break; }
-        if (in == nullptr) { next = a; fault("no instruction at this address (an odd address, or one inside a 32-bit word)"); return packet; }
+        if (in == nullptr) {
+            next = a;
+            if (!mem_.mapped(a)) fault("an instruction fetched where the C6747 has no memory", nullptr, SigSegv);
+            else fault("no instruction at this address (an odd address, or one inside a 32-bit word)");
+            return packet;
+        }
         if (in->header) { a = (a & ~31u) + 32; continue; }    // the header is not an instruction: on to the next fetch packet
         packet.push_back(in);
         a += in->size;
@@ -117,13 +122,18 @@ void Cpu6x::land(uint64_t cycle) {
     }
 }
 
-void Cpu6x::fault(const std::string &what, const Insn *in) {
+// The run ends here; a debugger shows it as gdb shows a signal (1.13), at the instruction that faulted. The
+// place in brackets is the source line where the image has one (whereFn), else the label.
+void Cpu6x::fault(const std::string &what, const Insn *in, Signal signal) {
     if (stopped_) return;
     stopped_ = true;
+    what_ = what;
+    signal_ = signal;
+    stopPc_ = in ? in->addr : pc_;
     char b[64];
-    std::snprintf(b, sizeof b, "at 0x%08x, cycle %llu: ", in ? in->addr : pc_, static_cast<unsigned long long>(cycle_));
+    std::snprintf(b, sizeof b, "at 0x%08x, cycle %llu: ", stopPc_, static_cast<unsigned long long>(cycle_));
     why_ = b + what;
-    if (in && whereFn) why_ += " (" + whereFn(in->addr) + ")";
+    if (whereFn && (in || mem_.mapped(stopPc_))) why_ += " (" + whereFn(stopPc_) + ")";
 }
 
 bool Cpu6x::predicate(const Insn &in, uint64_t cycle) const {
@@ -212,8 +222,8 @@ void Cpu6x::takeInterrupt() {
     cr_[CR_IFR] &= ~(1u << n);
     cr_[CR_ISTP] = (cr_[CR_ISTP] & 0xfffffc00u) | (uint32_t(n) << 5);
     if ((cr_[CR_ISTP] & 0xfffffc00u) == 0 || !mem_.mapped(cr_[CR_ISTP])) {
-        stopped_ = true;
-        why_ = "interrupt " + std::to_string(n) + " with no vector table: ISTP was never set - MVC the table's address into it";
+        fault("interrupt " + std::to_string(n) + " with no vector table: ISTP was never set - MVC the table's address into it",
+              nullptr, SigSegv);
         return;
     }
     idle_ = false;
@@ -228,9 +238,8 @@ bool Cpu6x::step() {
         // IDLE ends when an interrupt is taken: a cycle passes, unless none ever could be
         const bool off = !(cr_[CR_CSR] & 1u) || !(cr_[CR_IER] & 2u) || (cr_[CR_IER] & 0xfff0u) == 0;
         if (off || ((cr_[CR_IFR] & cr_[CR_IER] & 0xfff0u) == 0 && !dev_.counting())) {
-            stopped_ = true;
-            why_ = off ? "IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU"
-                       : "IDLE with no timer counting: nothing will wake the CPU";
+            fault(off ? "IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU"
+                      : "IDLE with no timer counting: nothing will wake the CPU", nullptr, SigTrap);
             return false;
         }
         cycleEnd();
@@ -254,7 +263,7 @@ bool Cpu6x::step() {
         cycleEnd();
         bool landed = false;
         for (size_t i = 0; i < branches_.size(); ) {
-            if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; branches_.erase(branches_.begin() + long(i)); }
+            if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; if (branches_[i].iret) interruptReturns_++; branches_.erase(branches_.begin() + long(i)); }
             else i++;
         }
         if (landed && lp_.active) {
@@ -346,7 +355,7 @@ void Cpu6x::issue(const std::vector<const Insn *> &packet, uint32_t packetPc, ui
         unsigned swbp = 0;
         // SWBP (1.10): a debugger halts here; a run ends, as CCS's would stop, and says so
         if (isSwbp(*in, &swbp)) { fault("SWBP " + std::to_string(swbp) + ", a software breakpoint - the program stops here, "
-                                        "where a debugger would halt", in); return; }
+                                        "where a debugger would halt", in, SigTrap); return; }
         if (in->opIndex < 0) { fault("an undefined instruction word", in); return; }
         const Opcode &op = *in->opc();
         if (op.mn == MN_SPLOOP || op.mn == MN_SPLOOPD || op.mn == MN_SPLOOPW) { sploop = in; continue; }

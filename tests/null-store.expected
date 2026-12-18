@@ -1,0 +1,20 @@
+Starting program: null-store.out
+a store through a null pointer
+
+Program received signal SIGSEGV, Segmentation fault: a 4-byte store at 0x........, where the C6747 has no memory.
+0x........ in put () at main.c:8
+8	    *p = v;
+#0  put () at main.c:8
+#1  0x........ in main () at main.c:17
+#2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+p = (int *) 0x0
+v = 7
+#1  0x........ in main () at main.c:17
+17	    put(nowhere, seven);
+nowhere = (int *) 0x0
+seven = 7
+Continuing.
+
+Program terminated with signal SIGSEGV, Segmentation fault.
+The program no longer exists.

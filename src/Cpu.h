@@ -43,7 +43,10 @@ public:
     // Call a function in the program from the runtime (qsort's comparator):
     // A4 and B4 as arguments, A4 back. Runs nested until it returns.
     uint32_t callback(uint32_t fn, uint32_t a4, uint32_t b4);
-    [[noreturn]] void fault(const std::string &what);
+    // A fault ends the run (status 70) - or, under --debug, stops the machine where it is: signal is the one gdb would
+    // name for it (SIGSEGV, SIGBUS, SIGILL, SIGTRAP; SIGABRT for the run-time's), and debugStep reports it.
+    [[noreturn]] void fault(const std::string &what, const char *signal = "SIGILL");
+    bool debugging() const { return debugging_; }
     Program &program() { return prog_; }
     // Counted always: cycles as the core issues them - one a packet, n for a NOP n - and the
     // packets and native library calls among them. A native call is one cycle, not TI's rts6740.
@@ -60,8 +63,15 @@ public:
 
     // --debug (Debug.h): one packet - or one native call - at a time from outside, the program counter,
     // and a register as a halted debugger shows it, every result in flight landed, the machine not moved.
-    void startAt(uint32_t entry) { pc_ = entry; }
-    void debugStep() { step(); }
+    void startAt(uint32_t entry) { pc_ = entry; debugging_ = true; }
+    void debugStep();
+    // Stopped by a fault under --debug: the signal and what happened; the machine goes no further (exitCode: 70,
+    // 134 for SIGABRT).
+    bool debugStopped(std::string &signal, std::string &what) const {
+        if (stopSignal_.empty()) return false;
+        signal = stopSignal_; what = stopWhat_;
+        return true;
+    }
     uint32_t pc() const { return pc_; }
     bool running() const { return running_; }
     uint32_t landedReg(int r) const;
@@ -80,6 +90,8 @@ public:
     static const char *controlName(int r);
     // Interrupts taken since the start, and the timer and interrupt controller a load or store may reach.
     uint64_t interrupts() const { return interrupts_; }
+    // Returns from an interrupt's routine since the start: one more after the step in which a B IRP (or B NRP) landed.
+    uint64_t interruptReturns() const { return interruptReturns_; }
 
 private:
     Program &prog_;
@@ -92,6 +104,9 @@ private:
     uint64_t nativeCalls_ = 0;
     bool running_ = true;
     int exitCode_ = 0;
+    bool debugging_ = false;
+    struct DebugStop { std::string signal, what; };
+    std::string stopSignal_, stopWhat_;
     bool trace_ = false;
 
     // A result in flight, with the instruction that issued it: two landing in one register in one cycle is the
@@ -111,7 +126,7 @@ private:
     void writePairSplit(std::vector<Pending> &w, int lo, uint64_t v, int delay);
     // Branches in flight, each landing five packets after it issued: a branch in another's delay slots is
     // legal on the C674x and cl6x writes them, so they are a queue rather than one pending target.
-    struct Branch { uint64_t at; uint32_t target; };
+    struct Branch { uint64_t at; uint32_t target; bool iret; };   // iret: B IRP or B NRP, a routine's return
     std::vector<Branch> branches_;
 
     // The software pipelined loop buffer (SPRUFE8 chapter 7), active from an SPLOOP(D/W) packet until it goes idle.
@@ -163,7 +178,8 @@ private:
     // ---- interrupts (SPRUFE8 chapter 5) and the devices that raise them (Devices.h) ----
     C6747Devices dev_;
     uint64_t devCycle_ = 0;            // the cycle the devices have been clocked to
-    uint64_t interrupts_ = 0;
+    uint64_t interrupts_ = 0, interruptReturns_ = 0;
+    bool iretIssued_ = false;          // the instruction execute has just run was a B IRP or B NRP
     bool idle_ = false;                // IDLE: no packet issues until an interrupt is taken
     void syncDevices();                // clock them up to this cycle; what they raise goes into IFR
     uint32_t control(int reg);         // MVC from a control register

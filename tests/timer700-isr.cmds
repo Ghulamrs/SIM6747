@@ -1,0 +1,10 @@
+# project: c6747-timer
+# replace: main.c | #define PERIOD  100000 | #define PERIOD  700
+# replace: main.c | #define TICKS   10 | #define TICKS   40
+break timer_isr
+run
+backtrace
+delete
+finish
+backtrace
+quit

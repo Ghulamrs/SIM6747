@@ -53,7 +53,7 @@ void Cpu6x::loopIdle() {
         cycleEnd();
         bool landed = false;
         for (size_t i = 0; i < branches_.size(); ) {
-            if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; branches_.erase(branches_.begin() + long(i)); }
+            if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; if (branches_[i].iret) interruptReturns_++; branches_.erase(branches_.begin() + long(i)); }
             else i++;
         }
         if (landed) break;
@@ -207,7 +207,7 @@ void Cpu6x::loopCycle() {
     // a branch landing: the buffer goes idle, unless it is reloading - then fetch stops and the PC waits at the target
     bool landed = false;
     for (size_t i = 0; i < branches_.size(); ) {
-        if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; branches_.erase(branches_.begin() + long(i)); }
+        if (branches_[i].at < cycle_) { pc_ = branches_[i].target; landed = true; if (branches_[i].iret) interruptReturns_++; branches_.erase(branches_.begin() + long(i)); }
         else i++;
     }
     if (landed) {

@@ -1,0 +1,7 @@
++ ^storing
++ ^Program received signal SIGSEGV
++ main\.c:14
++ ^#0\s.*main \(\) at main\.c:14
++ ^p = (\(int \*\) )?0x
+- ^\[Inferior 1 \(process 1\) exited
+- ^stored

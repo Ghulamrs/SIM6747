@@ -29,8 +29,25 @@ public:
         for (size_t k = 0; k < n; k++) cpu_.memory().write8(addr + static_cast<uint32_t>(k), buf[k]);
         return true;
     }
-    uint32_t pc() const override { return cpu_.pc(); }
-    void step() override { cpu_.step(); }
+    // stopped by a fault: the instruction that faulted, which the PC has moved past
+    uint32_t pc() const override { return cpu_.stopped() ? cpu_.stopPc() : cpu_.pc(); }
+    void step() override {
+        const uint64_t n = cpu_.interrupts(), r = cpu_.interruptReturns();
+        cpu_.step();
+        interrupted_ = cpu_.interrupts() != n; returned_ = cpu_.interruptReturns() != r;
+    }
+    bool interruptReturned() const override { return returned_; }
+    bool interruptTaken(uint32_t &returnPc) const override {
+        if (!interrupted_) return false;
+        returnPc = cpu_.ctrl(Cpu6x::CR_IRP);
+        return true;
+    }
+    bool faulted(std::string &signal, std::string &what) const override {
+        if (!cpu_.stopped()) return false;
+        signal = Cpu6x::signalName(cpu_.stopSignal());
+        what = cpu_.stopWhat();
+        return true;
+    }
     bool ended() const override { return ends_.ended(); }
     int status() const override { return ends_.status(); }
     void finish() override {}
@@ -40,9 +57,23 @@ public:
 private:
     Cpu6x &cpu_;
     DebugEnds ends_;
+    bool interrupted_ = false, returned_ = false;
 };
 
 } // namespace
+
+std::string sourcePlace(const Image &img, uint32_t pc) {
+    static const Image *read = nullptr;
+    static LineTable table;
+    static bool have = false;
+    if (read != &img) { read = &img; table = LineTable(); have = !img.debugLine.empty() && table.read(img.debugLine); }
+    if (!have) return std::string();
+    std::map<uint32_t, LineRow>::const_iterator r = table.rows.upper_bound(pc);
+    if (r == table.rows.begin()) return std::string();
+    --r;
+    if (pc >= r->second.seqEnd || r->second.file < 0) return std::string();
+    return table.files[static_cast<size_t>(r->second.file)] + ":" + std::to_string(r->second.line);
+}
 
 int debugRun(Cpu6x &cpu, const Image &img, const std::string &path, const DebugEnds &ends) {
     C6xMachine m(cpu, img, path, ends);

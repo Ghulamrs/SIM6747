@@ -1,0 +1,6 @@
+# source: fault-throw
+break main
+run
+continue
+backtrace
+quit

@@ -31,6 +31,9 @@ public:
     VmMachine(Cpu &cpu, Program &prog, Runtime &rt, const std::string &name) : cpu_(cpu), prog_(prog), rt_(rt), name_(name) {
         for (std::map<uint32_t, std::string>::const_iterator n = prog_.names.begin(); n != prog_.names.end(); ++n)
             if (functionName(n->second) && prog_.code.count(n->first)) functions_[n->first] = n->second;
+        // the run-time's natives, by their stubs: a stop in one (abort, terminate) names it
+        for (std::map<std::string, uint32_t>::const_iterator n = prog_.natives.begin(); n != prog_.natives.end(); ++n)
+            natives_[n->second] = n->first;
         // -g: each function's variables, by the address its label names
         std::map<std::string, std::vector<dbg::Variable> > byLabel;
         dbg::readTags(prog_.dwTags, byLabel, types_);
@@ -45,7 +48,18 @@ public:
     }
     std::string programName() const override { return name_; }
     uint32_t pc() const override { return cpu_.pc(); }
-    void step() override { cpu_.debugStep(); }
+    void step() override {
+        const uint64_t n = cpu_.interrupts(), r = cpu_.interruptReturns();
+        cpu_.debugStep();
+        interrupted_ = cpu_.interrupts() != n; returned_ = cpu_.interruptReturns() != r;
+    }
+    bool interruptReturned() const override { return returned_; }
+    bool interruptTaken(uint32_t &returnPc) const override {
+        if (!interrupted_) return false;
+        returnPc = cpu_.landedReg(Cpu::IRP);
+        return true;
+    }
+    bool faulted(std::string &signal, std::string &what) const override { return cpu_.debugStopped(signal, what); }
     bool ended() const override { return !cpu_.running(); }
     int status() const override { return cpu_.exitCode(); }
     void finish() override { if (!finished_) { finished_ = true; rt_.runAtExit(cpu_); } }
@@ -82,6 +96,8 @@ public:
         return found;
     }
     bool functionAt(uint32_t pc, std::string &name, uint32_t &entry) const override {
+        std::map<uint32_t, std::string>::const_iterator s = natives_.find(pc);
+        if (s != natives_.end()) { name = s->second; entry = pc; return true; }
         std::map<uint32_t, std::string>::const_iterator f = functions_.upper_bound(pc);
         if (f == functions_.begin()) return false;
         --f;
@@ -140,8 +156,9 @@ private:
     Runtime &rt_;
     std::string name_;
     std::map<uint32_t, std::string> functions_;
+    std::map<uint32_t, std::string> natives_;          // stub address -> the native it calls
     std::map<std::string, std::vector<std::string> > sources_;
-    bool lines_ = false, finished_ = false;
+    bool lines_ = false, finished_ = false, interrupted_ = false, returned_ = false;
 };
 
 }  // namespace

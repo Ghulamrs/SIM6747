@@ -1,0 +1,7 @@
+# project: ./null-store
+run
+backtrace
+info args
+frame 1
+info locals
+continue

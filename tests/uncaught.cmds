@@ -1,0 +1,7 @@
+# project: ./uncaught
+run
+backtrace
+info args
+frame 6
+info locals
+continue

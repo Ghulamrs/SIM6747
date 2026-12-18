@@ -1,0 +1,7 @@
+Starting program: unaligned.out
+cl6x 8.2.2: dot16 136, bench's fir 2224500 and dot16 -1572130692
+cl6x 8.3.13: dot16 136, bench's fir 2224500 and dot16 -1572130692
+cl6x 8.5.0: dot16 136, bench's fir 2224500 and dot16 -1572130692
+the reference: fir 2224500, dot16 -1572130692
+every unaligned load and store as wanted
+[Inferior 1 (process 1) exited normally]

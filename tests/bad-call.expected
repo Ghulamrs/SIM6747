@@ -1,0 +1,15 @@
+Starting program: bad-call.out
+a call through a bad pointer
+
+Program received signal SIGSEGV, Segmentation fault: an instruction fetched where the C6747 has no memory.
+#1  0x........ in main () at main.c:13
+13	    return h(3);
+#0  0x........ in ?? ()
+#1  0x........ in main () at main.c:13
+#2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+h = (int (*)(int)) 0x40
+Continuing.
+
+Program terminated with signal SIGSEGV, Segmentation fault.
+The program no longer exists.

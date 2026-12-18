@@ -1,0 +1,17 @@
+Starting program: main.s
+abort() called
+
+Program received signal SIGABRT, Aborted: abort() was called.
+#1  0x........ in checked () at main.c:10
+10	        abort();
+#0  0x........ in abort ()
+#1  0x........ in checked () at main.c:10
+#2  0x........ in main () at main.c:19
+v = -1
+#2  0x........ in main () at main.c:19
+19	    sum += checked(-1);
+sum = 2
+Continuing.
+
+Program terminated with signal SIGABRT, Aborted.
+The program no longer exists.

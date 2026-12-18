@@ -52,6 +52,17 @@ public:
     void watchHit(uint32_t addr, unsigned size, bool store, uint64_t value);
     bool stopped() const { return stopped_; }
     const std::string &stopReason() const { return why_; }
+    // Why it stopped, for a debugger (1.13): the signal gdb would name, what happened without the address and cycle
+    // stopReason puts in front, and the instruction that faulted - or the PC, for a fault that is not one instruction's.
+    enum Signal { SigIll, SigSegv, SigTrap };
+    static const char *signalName(Signal s) { return s == SigSegv ? "SIGSEGV" : s == SigTrap ? "SIGTRAP" : "SIGILL"; }
+    Signal stopSignal() const { return signal_; }
+    const std::string &stopWhat() const { return what_; }
+    uint32_t stopPc() const { return stopPc_; }
+    // Interrupts taken since the start: one more after a step that took one, IRP (ctrl(CR_IRP)) where it returns.
+    uint64_t interrupts() const { return interrupts_; }
+    // Returns from an interrupt's routine since the start: one more after the step in which a B IRP (or B NRP) landed.
+    uint64_t interruptReturns() const { return interruptReturns_; }
 
     // Called before each packet issues; returning false holds the CPU there (a breakpoint: C$$IO$$, C$$EXIT).
     std::function<bool(uint32_t pc)> beforeIssue;
@@ -77,7 +88,9 @@ private:
     uint32_t pc_ = 0;
     uint64_t cycle_ = 0, packets_ = 0;
     bool stopped_ = false;
-    std::string why_;
+    std::string why_, what_;
+    Signal signal_ = SigIll;
+    uint32_t stopPc_ = 0;
     uint64_t tscBase_ = 0; bool tscRunning_ = false;
 
     // ---- decoding, cached a fetch packet at a time; a store into a cached packet drops it ----
@@ -108,14 +121,14 @@ private:
     // Memory accesses in E3: a load's read and a store's write; the load's data lands in E5.
     struct MemOp { uint64_t at; bool store; uint32_t addr; uint8_t size; uint64_t value; int reg; bool pair; const Insn *by; bool signExt; uint64_t landAt; };
     std::vector<MemOp> memops_;
-    struct Branch { uint64_t at; uint32_t target; };
+    struct Branch { uint64_t at; uint32_t target; bool iret; };   // iret: B IRP or B NRP, a routine's return
     std::vector<Branch> branches_;
     int nopLeft_ = 0;                    // cycles the current packet's multi-cycle NOP still holds
     // ---- interrupts (SPRUFE8 chapter 5) and the devices that raise them (Devices.h), as the assembly machine has
     // them: Timer64P0 and the interrupt controller, clocked a cycle at a time once a program has touched them
     ::C6747Devices dev_;
     bool idle_ = false;                  // IDLE: no packet issues until an interrupt is taken
-    uint64_t interrupts_ = 0;
+    uint64_t interrupts_ = 0, interruptReturns_ = 0;
     bool interruptDue() const;
     void takeInterrupt();
 
@@ -127,7 +140,7 @@ private:
     uint64_t readOperand(const Exec &x, unsigned k) const;
     uint32_t effectiveAddress(const Exec &x, const Operand &o, uint32_t &newBase, bool &updates) const;
     bool predicate(const Insn &in, uint64_t cycle) const;
-    void fault(const std::string &what, const Insn *in = nullptr);
+    void fault(const std::string &what, const Insn *in = nullptr, Signal signal = SigIll);
     void setSat() { cr_[CR_CSR] |= 1u << 9; }
     uint32_t readCtrl(int c, uint64_t cycle) const;
 

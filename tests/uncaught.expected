@@ -1,0 +1,23 @@
+Starting program: uncaught.out
+an exception nothing catches
+
+Program received signal SIGABRT, Aborted: std::terminate was called.
+#5  0x........ in _ZL5parsei () at main.cpp:9
+9	        throw v;
+#0  _ZN5rts6x11Termination5abortEv () at <repo>\toolchain\TI\RTS6x\src\exit\Termination.cpp:67
+#1  0x........ in _ZN5rts6x8Handlers9terminateEv () at <repo>\toolchain\TI\RTS6x\src\eh\Handlers.cpp:129
+#2  0x........ in _ZN5rts6x9Exception5raiseERNS_13UnwindContextE () at <repo>\toolchain\TI\RTS6x\src\eh\ExceptionThrow.cpp:93
+#3  0x........ in __rts6x_throw () at <repo>\toolchain\TI\RTS6x\src\eh\ExceptionThrow.cpp:119
+#4  0x........ in __cxa_throw ()
+#5  0x........ in _ZL5parsei () at main.cpp:9
+#6  0x........ in main () at main.cpp:17
+#7  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#8  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+v = -1
+#6  0x........ in main () at main.cpp:17
+17	    r += parse(-1);
+r = 8
+Continuing.
+
+Program terminated with signal SIGABRT, Aborted.
+The program no longer exists.

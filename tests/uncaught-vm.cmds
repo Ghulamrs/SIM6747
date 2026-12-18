@@ -1,0 +1,8 @@
+# project: ./uncaught
+# machine: vm6747
+run
+backtrace
+info args
+frame 2
+info locals
+continue

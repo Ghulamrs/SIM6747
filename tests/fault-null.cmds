@@ -1,0 +1,7 @@
+# source: fault-null
+break main
+run
+continue
+backtrace
+info locals
+quit

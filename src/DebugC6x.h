@@ -13,9 +13,13 @@
 namespace c6x {
 
 struct DebugEnds {
-    std::function<bool()> ended;    // the program reached C$$EXIT, or the CPU stopped
+    std::function<bool()> ended;    // the program reached C$$EXIT (a fault is not an end: the machine says it, 1.13)
     std::function<int()> status;    // its exit status, as --run reports it
 };
+
+// The source line of an address, "main.c:12", from the image's .debug_line - or empty, where it has none (1.13:
+// a fault's line on stderr names it, not a label).
+std::string sourcePlace(const Image &img, uint32_t pc);
 
 // Run the session over cpu and img; the exit status to return.
 int debugRun(Cpu6x &cpu, const Image &img, const std::string &path, const DebugEnds &ends);

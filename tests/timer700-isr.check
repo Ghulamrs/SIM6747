@@ -1,0 +1,8 @@
++ ^Breakpoint 1, timer_isr
++ ^#0\s+timer_isr
++ ^#1\s+<interrupt>
++ ^#2\s.*main \(\) at main\.c:5[34]
++ ^Run till exit from #0\s+timer_isr
++ main \(\) at main\.c:5[34]
++ ^#0\s.*main \(\) at main\.c:5[34]
+- printf \(\) at

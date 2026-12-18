@@ -1,0 +1,18 @@
+Starting program: main.s
+a store through a null pointer
+
+Program received signal SIGSEGV, Segmentation fault: memory access at 0 is through a null pointer.
+0x........ in put () at main.c:8
+8	    *p = v;
+#0  put () at main.c:8
+#1  0x........ in main () at main.c:17
+p = (int *) 0x0
+v = 7
+#1  0x........ in main () at main.c:17
+17	    put(nowhere, seven);
+nowhere = (int *) 0x0
+seven = 7
+Continuing.
+
+Program terminated with signal SIGSEGV, Segmentation fault.
+The program no longer exists.

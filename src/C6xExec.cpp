@@ -179,7 +179,7 @@ void Cpu6x::execute(const Exec &x) {
     auto W = [&](uint64_t v) { scheduleWrite(in, d, x.issue, v); };
     auto W32 = [&](uint32_t v) { scheduleWrite(in, d, x.issue, v); };
     const bool longDst = n > 0 && op.op[d].size == 5;
-    auto branch = [&](uint32_t target) { Branch b; b.at = x.issue + 5; b.target = target; branches_.push_back(b); };
+    auto branch = [&](uint32_t target, bool iret = false) { Branch b; b.at = x.issue + 5; b.target = target; b.iret = iret; branches_.push_back(b); };
     auto memop = [&](bool store, const Operand &m, unsigned dataOp, bool signExt) {
         uint32_t nb = 0; bool upd = false;
         uint32_t a = effectiveAddress(x, m, nb, upd);
@@ -188,7 +188,7 @@ void Cpu6x::execute(const Exec &x) {
         if (!mem_.mapped(a) || !mem_.mapped(a + m.size - 1)) {
             char b[96];
             std::snprintf(b, sizeof b, "a %u-byte %s at 0x%08x, where the C6747 has no memory", m.size, store ? "store" : "load", a);
-            fault(b, &in);
+            fault(b, &in, SigSegv);
             return;
         }
         if (upd) writeReg(m.base, nb, x.issue, &in);
@@ -553,7 +553,7 @@ void Cpu6x::execute(const Exec &x) {
     case MN_B:
         if (in.op[0].kind == Operand::Text) {
             bool nrp = std::strcmp(in.op[0].text, "NRP") == 0;
-            branch(nrp ? cr_[CR_NRP] : cr_[CR_IRP]);
+            branch(nrp ? cr_[CR_NRP] : cr_[CR_IRP], true);
             if (!nrp) cr_[CR_CSR] = (cr_[CR_CSR] & ~1u) | ((cr_[CR_CSR] >> 1) & 1);   // B IRP: GIE = PGIE
             else cr_[CR_IER] |= 2u;                                                    // B NRP: NMIE is set again
         } else branch(in.op[0].kind == Operand::Reg ? S(0) : uint32_t(in.op[0].value));
@@ -590,7 +590,7 @@ void Cpu6x::execute(const Exec &x) {
     }
     case MN_DINT: { uint32_t gie = cr_[CR_CSR] & 1; cr_[CR_TSR] = (cr_[CR_TSR] & ~4u) | (gie << 2); cr_[CR_CSR] &= ~1u; cr_[CR_TSR] &= ~1u; break; }
     case MN_RINT: { uint32_t sgie = (cr_[CR_TSR] >> 2) & 1; cr_[CR_CSR] = (cr_[CR_CSR] & ~1u) | sgie; cr_[CR_TSR] = (cr_[CR_TSR] & ~1u) | sgie; break; }
-    case MN_SWE: case MN_SWENR: fault(std::string(op.name) + ": a software exception, and the exception machinery is not modelled", &in); break;
+    case MN_SWE: case MN_SWENR: fault(std::string(op.name) + ": a software exception, and the exception machinery is not modelled", &in, SigTrap); break;
     case MN_NOP: case MN_IDLE: break;
     default: fault(std::string(op.name) + " is not implemented", &in); break;
     }

@@ -44,7 +44,12 @@ namespace c6x {
 namespace {
 
 const Image *gImage = nullptr;
-std::string whereIn(uint32_t a) { return gImage ? gImage->where(a) : std::string(); }
+// A place for a fault's line: its source line where the image has a line table, else its label (1.13).
+std::string whereIn(uint32_t a) {
+    if (!gImage) return std::string();
+    std::string s = sourcePlace(*gImage, a);
+    return s.empty() ? gImage->where(a) : s;
+}
 
 // Host I/O over this CPU: its memory a byte at a time, its stores flushed, its cycles as the clock.
 struct CpuMemory : HostMemory {
@@ -244,7 +249,7 @@ int runMain(int argc, char **argv) {
     // --debug: the session of Debug.h over this CPU, the status as below (main's with --main-status).
     if (debug) {
         DebugEnds ends;
-        ends.ended = [&]() -> bool { return exited || cpu.stopped(); };
+        ends.ended = [&]() -> bool { return exited; };
         ends.status = [&]() -> int {
             if (exited) return mainReturned ? mainValue : exitCalled ? exitValue : int(cpu.reg(4));
             return cpu.stopped() ? 70 : 0;

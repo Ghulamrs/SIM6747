@@ -1,0 +1,4 @@
++ ^8$
++ ^Program received signal SIG(SEGV|ILL)
++ ^#1\s.*main \(\) at main\.c:14|^#0\s.*main \(\) at main\.c:14
+- ^\[Inferior 1 \(process 1\) exited

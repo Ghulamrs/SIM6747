@@ -78,7 +78,7 @@ uint32_t Runtime::allocate(Cpu &cpu, uint32_t size) {
     size = (size + 7) & ~7u;
     for (Block &b : blocks_)
         if (!b.used && b.size >= size) { b.used = true; return b.at; }
-    if (heap_ + size > heapEnd_) cpu.fault("the heap is exhausted");
+    if (heap_ + size > heapEnd_) cpu.fault("the heap is exhausted", "SIGABRT");
     Block b; b.at = heap_; b.size = size; b.used = true;
     blocks_.push_back(b);
     heap_ += size;
@@ -86,8 +86,8 @@ uint32_t Runtime::allocate(Cpu &cpu, uint32_t size) {
 }
 void Runtime::release(Cpu &cpu, uint32_t at) {
     if (at == 0) return;
-    for (Block &b : blocks_) if (b.at == at) { if (!b.used) cpu.fault("free of a block already freed"); b.used = false; return; }
-    cpu.fault("free of a pointer malloc did not return");
+    for (Block &b : blocks_) if (b.at == at) { if (!b.used) cpu.fault("free of a block already freed", "SIGABRT"); b.used = false; return; }
+    cpu.fault("free of a pointer malloc did not return", "SIGABRT");
 }
 
 // ---- printf ----------------------------------------------------------------------
@@ -361,6 +361,8 @@ void Runtime::numPut(Cpu &c, const std::string &text, bool hexPrefixed) {
 void Runtime::terminate(Cpu &cpu, const char *why) {
     std::fflush(stdout);
     if (why != nullptr) std::fprintf(stderr, "sim6747: terminate called: %s\n", why);
+    // Under --debug the machine stops here instead, as gdb does at the SIGABRT abort raises.
+    if (cpu.debugging()) cpu.fault(why != nullptr ? std::string("std::terminate was called: ") + why : "std::terminate was called", "SIGABRT");
     cpu.exitWith(134);
     // exitWith stops the run; nothing after a terminate may continue.
     std::exit(134);
@@ -838,6 +840,7 @@ bool Runtime::call(const std::string &n, Cpu &c) {
         std::string expr = c.readString(arg(c, n == "__assert_rtn" ? 3 : 0)), file = c.readString(arg(c, 1));
         std::fflush(stdout);
         std::fprintf(stderr, "Assertion failed: %s, file %s, line %u\n", expr.c_str(), file.c_str(), arg(c, 2));
+        if (c.debugging()) c.fault("an assertion failed", "SIGABRT");
         c.exitWith(134);
         return true;
     }
@@ -845,6 +848,7 @@ bool Runtime::call(const std::string &n, Cpu &c) {
     if (n == "__c6xabi_abort_msg") {                // TI's assert: the whole message, built by the macro
         std::fflush(stdout);
         std::fputs(c.readString(arg(c, 0)).c_str(), stderr);
+        if (c.debugging()) c.fault("an assertion failed", "SIGABRT");
         c.exitWith(134);
         return true;
     }
@@ -937,7 +941,12 @@ bool Runtime::call(const std::string &n, Cpu &c) {
     if (n == "remove") { ret(c, std::remove(c.readString(arg(c, 0)).c_str()) == 0 ? 0 : 0xffffffffu); return true; }
     // ---- process ----
     if (n == "exit") { std::fflush(stdout); c.exitWith(static_cast<int>(arg(c, 0))); return true; }
-    if (n == "abort") { std::fflush(stdout); c.exitWith(134); return true; }   // silently, as the real one
+    if (n == "abort") {                             // silently, as the real one; under --debug a stop, as gdb's
+        std::fflush(stdout);
+        if (c.debugging()) c.fault("abort() was called", "SIGABRT");
+        c.exitWith(134);
+        return true;
+    }
     if (n == "atexit") { AtExit a; a.fn = arg(c, 0); a.arg = 0; atExit_.push_back(a); ret(c, 0); return true; }
     if (n == "time") { uint32_t p = arg(c, 0); uint32_t t = static_cast<uint32_t>(std::time(nullptr)); if (p) c.store32(p, t); ret(c, t); return true; }
     // ---- signals: a table of handlers, raise calls one ----

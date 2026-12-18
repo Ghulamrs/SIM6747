@@ -1,0 +1,7 @@
+name	inputs	expected	state	note
+d16n-audit	d16n.out	d16n.expected	pass	C5: the audit's own program, byte for byte (its w3\perf\d16n.out: the caller d16n.c by c90 1.18, dot16 by TI's cl6x 8.2.2 -O2, lnk6x) - it returns dot16 of 16 shorts at an address 2 mod 4 as its exit code, 136; sim6747 1.11 gives 120
+d16-out-8.2.2	d16-cl6x-8.2.2.out	d16.expected	pass	C5: a .out built by the regression package (WP1.0), not the audit's - dot16 by TI's cl6x 8.2.2 -O2, the caller d16-main.c by c90, linked by lnk6x
+d16-8.2.2	d16-main.c d16-dot16-cl6x-8.2.2.obj	d16.expected	pass	C5: cl6x 8.2.2 -O2's object, linked here; its compact LDNW reads shorts at an address 2 mod 4
+d16-8.3.13	d16-main.c d16-dot16-cl6x-8.3.13.obj	d16.expected	pass	C5: the same from cl6x 8.3.13
+d16-8.5.0	d16-main.c d16-dot16-cl6x-8.5.0.obj	d16.expected	pass	C5: the same from cl6x 8.5.0 LTS
+d16-c90	d16-main.c d16-dot16.c	d16.expected	pass	the same two files, both by c90: the sums the TI objects must give

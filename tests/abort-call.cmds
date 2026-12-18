@@ -1,0 +1,7 @@
+# project: ./abort-call
+run
+backtrace
+info args
+frame 2
+info locals
+continue

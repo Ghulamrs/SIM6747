@@ -1,0 +1,13 @@
+Starting program: main.s
+a call through a bad pointer
+
+Program received signal SIGSEGV, Segmentation fault: a branch below the text base.
+#1  0x........ in main () at main.c:13
+13	    return h(3);
+#0  0x........ in ?? ()
+#1  0x........ in main () at main.c:13
+h = (int (*)(int)) 0x40
+Continuing.
+
+Program terminated with signal SIGSEGV, Segmentation fault.
+The program no longer exists.

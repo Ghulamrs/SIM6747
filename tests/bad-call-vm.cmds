@@ -1,0 +1,6 @@
+# project: ./bad-call
+# machine: vm6747
+run
+backtrace
+info locals
+continue

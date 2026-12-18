@@ -10,6 +10,46 @@
 // (the same depth or less), `step` (any depth), `finish` (one less) and `backtrace` read. A target that
 // runs to its breakpoints does not show the shell the calls on the way: at such a stop the frames are
 // read from its stack instead (Machine::unwind), where the machine can.
+//
+// An interrupt (1.13) is a frame of its own, pushed when the machine says it took one (Machine::interruptTaken)
+// and popped, with every frame above it, when the machine says its routine returned (Machine::interruptReturned:
+// a B IRP landed) - by that word alone, never by the program counter reaching IRP's address: the routine may call
+// the function it interrupted and pass that address, and an interrupt taken on the packet a call returns to has
+// IRP equal to B3, the "return" of the routine's own frame. While an interrupt frame is on the stack the frames
+// under it wait: only those above it are popped by their return addresses. The routine is entered by a branch
+// from its vector, with the interrupted code's B3, so the frame under it is where the routine goes back to, and
+// `backtrace` shows "<interrupt>" between them. The levels `next` and `finish` count leave interrupt frames
+// out, and count c90's and cpp11's X / X$body pair as one; an interrupt taken during a next, a step or a finish
+// is run through - they stop only outside it, as gdb steps over a signal's handler - and a breakpoint in the
+// routine still stops. (A routine that leaves otherwise than by B IRP - none of the compilers' does - keeps its
+// frame.)
+//
+// A fault (1.13) stops as gdb stops on a signal, the state kept:
+//     (blank line)
+//     Program received signal SIGSEGV, Segmentation fault: a 4-byte store at 0x00000000, where the C6747 has no memory.
+//     0xc0001234 in main () at main.c:12            (or "main () at main.c:12" at a line's first instruction)
+//     12	    *p = 0;
+// When the innermost frame is not the program's - a PC on no code, the run-time's abort and terminate, a function
+// of the program's with no lines (assembly) - the frame selected is the innermost one with a line that is not the
+// run-time's, shown as `frame N` shows it:
+//     Program received signal SIGABRT, Aborted: abort() was called.
+//     #1  0xc0001234 in main () at main.c:12
+//     12	    abort();
+// So the frame line has two shapes, "[0x... in ]f () at file:line" for frame 0 and "#N  0x... in f () at file:line"
+// for an outer one. The source line is there only when the frame shown has one: a program built without -g stops
+// in three lines, the last "0xc0001234 in put ()".
+// SIGSEGV for a load, a store or a PC where there is no memory; SIGILL for an instruction that cannot run;
+// SIGTRAP for SWE, SWENR, SWBP and an IDLE nothing can wake; SIGABRT on reaching abort, or the run-time's own
+// abort on its terminate path (an internal breakpoint, once a run; vm6747's run-time, whose abort and terminate
+// are its own, stops there itself, as it does for its heap's faults); vm6747 also gives SIGBUS for an access that is not
+// aligned. Going on from any of these stops - continue, next, step, finish - ends the session as gdb ends it, the
+// program not run further, and the session's exit status is 70 for a fault and 134 for SIGABRT - the run's, but
+// for vm6747's heap faults, which end a run without --debug with 70:
+//     Program terminated with signal SIGSEGV, Segmentation fault.
+//     The program no longer exists.
+// "std::terminate was called" is said only with std::terminate or the run-time's terminate handler on the stack.
+// On stderr sim6747 writes its fault line ("sim6747: at 0x..., cycle N: ... (main.c:8)") under --debug as under
+// --run; vm6747 under --debug writes none - what happened is in the "Program received signal" line alone.
 
 #include "Debug.h"
 
@@ -56,7 +96,20 @@ std::string registerName(int r) {
 }
 
 struct Breakpoint { int id = 0; uint32_t addr = 0; std::string file; int line = 0; std::string function; };
-struct Frame { uint32_t entry = 0; uint32_t returnPc = 0; };
+// A function's frame, or an interrupt's: its return is IRP, irqB3 the B3 the routine is entered with - the
+// interrupted code's, never a return of the routine's - and entryPos the step's entry position to put back.
+struct Frame {
+    uint32_t entry = 0, returnPc = 0;
+    uint32_t callerA15 = 0;       // A15 as the frame was entered: the frame pointer of the code it returns to
+    bool interrupt = false;
+    uint32_t irqB3 = 0;
+    Position entryPos;
+    // of a function's frame, said once, when it is pushed (they do not change, and next reads them every packet):
+    bool body = false;            // an X$body on its wrapper X: the two are one level
+    bool vector = false;          // entered from an interrupt's vector by a branch: B3 is not its return
+};
+// A row of the stack as backtrace shows it, innermost first: the place, and that code's A15; or an interrupt.
+struct StackRow { uint32_t pc = 0, a15 = 0; bool interrupt = false, exact = false; };
 
 class Session {
 public:
@@ -73,14 +126,30 @@ private:
     size_t frame_ = 0;            // the frame `frame N` selected, 0 the innermost
     uint32_t lastEntry_ = 0;      // the function the last stop was in: a stop elsewhere names its function
     Position entryPos_;           // the position of the last function entered: its own line, which a step passes
+    bool resumed_ = false;        // an interrupt's routine has just returned: the packet it lands on was tracked before
+
+    // abort, and the run-time's own abort that its terminate calls (RTS6x's rts6x::Termination::abort): SIGABRT there,
+    // once a run - abort goes on to the run-time's, which is not a second stop
+    uint32_t abortAt_ = 0, rtsAbortAt_ = 0;
+    bool haveAbort_ = false, haveRtsAbort_ = false, abortSaid_ = false;
+    bool abortStop_ = false;               // stopped where abort begins: going on ends the program with SIGABRT
 
     enum Mode { Continue, Next, Step, Finish };
     void go(Mode mode);
     void track(uint32_t pc);
+    void pushFunction(uint32_t pc);
+    void pushInterrupt(uint32_t returnPc);
+    void popInterrupt();
     const Breakpoint *breakAt(uint32_t pc) const;
     void stopped(const char *head, bool announceFunction);
     void exited();
+    void signalStop(const std::string &signal, const std::string &what);
+    void terminated(const std::string &signal);
     std::string place(uint32_t pc, bool withAddress);
+    std::string functionName(uint32_t pc) const;
+    size_t level() const;
+    size_t interruptsOnStack() const;
+    std::vector<StackRow> stack() const;
     uint32_t framePc(size_t k) const;
     void say(const std::string &s) { std::fputs(s.c_str(), stdout); }
     void line(const std::string &s) { std::fputs(s.c_str(), stdout); std::fputc('\n', stdout); }
@@ -89,7 +158,7 @@ private:
     void cmdDelete(const std::string &arg);
     void cmdPrint(const std::string &arg, bool typeOnly);
     void cmdSet(const std::string &arg);
-    void cmdBacktrace();
+    void cmdBacktrace(const std::string &arg);
     void cmdFrame(const std::string &arg);
     void cmdRegisters();
     void cmdInfoBreak();
@@ -120,19 +189,100 @@ const Breakpoint *Session::breakAt(uint32_t pc) const {
 
 // A function's first packet pushes a frame; the program counter reaching a frame's return address
 // pops it, and every frame above it - a frame a tail call or a goto left behind goes with the return.
+// Only the frames above the innermost interrupt are looked at - those under it wait for its routine to return,
+// which the machine says (popInterrupt) - and never a frame entered from the vector, whose B3 is the interrupted
+// code's. An interrupt's return lands on the packet it took the place of, which was tracked before the interrupt:
+// a function's first packet is not pushed again.
 void Session::track(uint32_t pc) {
-    for (size_t k = frames_.size(); k-- > 0;)
-        if (frames_[k].returnPc == pc) { frames_.resize(k); break; }
+    if (resumed_) { resumed_ = false; return; }
+    for (size_t k = frames_.size(); k-- > 0;) {
+        if (frames_[k].interrupt) break;
+        if (!frames_[k].vector && frames_[k].returnPc == pc) { frames_.resize(k); break; }
+    }
     if (m_.isFunctionEntry(pc)) {
-        Frame f; f.entry = pc; f.returnPc = m_.reg(32 + 3); frames_.push_back(f);
+        pushFunction(pc);
         if (!m_.positionAt(pc, entryPos_)) entryPos_ = Position();
     }
 }
 
+// A function's frame, entered at pc with B3 its return. c90 and cpp11 write an interrupt routine X as X, which
+// saves every register and calls X$body, the routine's own code: the two are one frame. A frame entered from an
+// interrupt's vector, by a branch, has the interrupted code's B3, not a return of its own.
+void Session::pushFunction(uint32_t pc) {
+    Frame f; f.entry = pc; f.returnPc = m_.reg(32 + 3); f.callerA15 = m_.reg(15);
+    if (!frames_.empty() && !frames_.back().interrupt) {
+        const std::string body = functionName(pc), wrapper = functionName(frames_.back().entry);
+        f.body = !wrapper.empty() && body == wrapper + "$body";
+    }
+    for (size_t j = frames_.size(); j-- > 0;)
+        if (frames_[j].interrupt) { f.vector = f.returnPc == frames_[j].irqB3; break; }
+    frames_.push_back(f);
+}
+
+void Session::pushInterrupt(uint32_t returnPc) {
+    Frame f;
+    f.entry = m_.pc(); f.returnPc = returnPc; f.callerA15 = m_.reg(15);
+    f.interrupt = true; f.irqB3 = m_.reg(32 + 3); f.entryPos = entryPos_;
+    frames_.push_back(f);
+}
+
+// The machine said a routine returned (B IRP landed): the innermost interrupt's frame goes, and all above it.
+void Session::popInterrupt() {
+    for (size_t k = frames_.size(); k-- > 0;)
+        if (frames_[k].interrupt) {
+            entryPos_ = frames_[k].entryPos;
+            frames_.resize(k);
+            resumed_ = true;
+            return;
+        }
+}
+
+std::string Session::functionName(uint32_t pc) const {
+    std::string fn;
+    uint32_t entry = 0;
+    return m_.functionAt(pc, fn, entry) ? fn : std::string();
+}
+
+// The depth next, step and finish compare: the frames of functions, an X$body with its X one.
+size_t Session::level() const {
+    size_t n = 0;
+    for (const Frame &f : frames_) if (!f.interrupt && !f.body) n++;
+    return n;
+}
+
+size_t Session::interruptsOnStack() const {
+    size_t n = 0;
+    for (const Frame &f : frames_) if (f.interrupt) n++;
+    return n;
+}
+
+// The stack as backtrace shows it: the PC, then each frame's return - an X$body's into its X left out, and a
+// routine's from its vector left out for the interrupt's own row and the packet it returns to. The outermost
+// frame's return, which no code made, is not shown. A row's A15 is the one its code had when it made the call
+// (or was interrupted), as the frame above it recorded it.
+std::vector<StackRow> Session::stack() const {
+    std::vector<StackRow> rows;
+    StackRow top; top.pc = m_.pc(); top.a15 = m_.reg(15); top.exact = true;
+    rows.push_back(top);
+    for (size_t k = frames_.size(); k-- > 1;) {
+        const Frame &f = frames_[k];
+        if (f.interrupt) {
+            StackRow i; i.interrupt = true;
+            rows.push_back(i);
+            StackRow r; r.pc = f.returnPc; r.a15 = f.callerA15; r.exact = true;
+            rows.push_back(r);
+            continue;
+        }
+        if (f.body || f.vector) continue;
+        StackRow r; r.pc = f.returnPc; r.a15 = f.callerA15;
+        rows.push_back(r);
+    }
+    return rows;
+}
+
 uint32_t Session::framePc(size_t k) const {
-    if (k == 0) return m_.pc();
-    if (k >= frames_.size()) return 0;
-    return frames_[frames_.size() - k].returnPc;
+    std::vector<StackRow> rows = stack();
+    return k < rows.size() ? rows[k].pc : 0;
 }
 
 // An interrupt service routine's code is under <name>$body, its entry under the name the program wrote (c90 1.10,
@@ -181,7 +331,68 @@ void Session::exited() {
     line(buf);
 }
 
+static std::string signalMeaning(const std::string &signal) {
+    if (signal == "SIGSEGV") return "Segmentation fault";
+    if (signal == "SIGILL") return "Illegal instruction";
+    if (signal == "SIGTRAP") return "Trace/breakpoint trap";
+    if (signal == "SIGABRT") return "Aborted";
+    if (signal == "SIGBUS") return "Bus error";
+    if (signal == "SIGFPE") return "Arithmetic exception";
+    return "Unknown signal";
+}
+
+// The run-time's own code, which a SIGABRT stop looks past for the program's line: abort, terminate, the
+// exception machinery, RTS6x's rts6x:: and the C6000 ABI's helpers.
+static bool runtimeFunction(const std::string &fn) {
+    static const char *const names[] = { "abort", "_abort", "raise", "exit", "_exit", "__rts6x_halt", "C$$EXIT" };
+    for (const char *n : names) if (fn == n) return true;
+    static const char *const prefixes[] = { "_ZN5rts6x", "_ZSt9terminate", "_ZSt10unexpected", "__cxa_", "_Unwind_",
+                                            "__c6xabi_", "__gxx_", "_ZN10__cxxabiv1", "__rts6x_" };
+    for (const char *p : prefixes) if (fn.compare(0, std::strlen(p), p) == 0) return true;
+    return false;
+}
+
+void Session::signalStop(const std::string &signal, const std::string &what) {
+    uint32_t pc = m_.pc();
+    Position p;
+    // a PC on no code - a call through a bad pointer - is a frame of its own, entered with the caller's B3
+    if (!m_.positionAt(pc, p)) pushFunction(pc);
+    std::string said = what;
+    while (!said.empty() && (said.back() == '.' || said.back() == ' ')) said.pop_back();
+    line("");
+    line("Program received signal " + signal + ", " + signalMeaning(signal) + (said.empty() ? "." : ": " + said + "."));
+    // the frame shown: the innermost of the program's own with a line
+    std::vector<StackRow> rows = stack();
+    size_t pick = 0;
+    for (size_t k = 0; k < rows.size(); k++) {
+        if (rows[k].interrupt || (k > 0 && rows[k].pc == 0)) continue;
+        Position q;
+        if (m_.positionAt(rows[k].pc, q) && q.known() && !runtimeFunction(functionName(rows[k].pc))) { pick = k; break; }
+    }
+    std::string fn;
+    uint32_t entry = 0;
+    m_.functionAt(pc, fn, entry);
+    lastEntry_ = entry;
+    frame_ = pick;
+    Position at;
+    const uint32_t shown = rows[pick].pc;
+    bool here = m_.positionAt(shown, at) && at.known();
+    if (pick == 0) line(place(pc, !m_.startsRow(pc)));
+    else line("#" + std::to_string(pick) + "  " + place(shown, true));
+    if (here) line(std::to_string(at.line) + "\t" + m_.sourceLine(at.file, at.line));
+}
+
+void Session::terminated(const std::string &signal) {
+    line("");
+    line("Program terminated with signal " + signal + ", " + signalMeaning(signal) + ".");
+    line("The program no longer exists.");
+    alive_ = false;
+}
+
 void Session::go(Mode mode) {
+    std::string signal, what;
+    if (m_.faulted(signal, what)) { terminated(signal); return; }
+    if (abortStop_) { terminated("SIGABRT"); return; }
     // A target that runs to its breakpoints (Machine::runsToBreakpoints): continue stops at a breakpoint, and,
     // where the frames cannot be read from the stack, at each known frame's return address only to pop it.
     if (mode == Continue && m_.runsToBreakpoints()) {
@@ -215,7 +426,8 @@ void Session::go(Mode mode) {
             track(pc);
         }
     }
-    const size_t depth0 = frames_.size();
+    const size_t depth0 = level();
+    const size_t interrupts0 = interruptsOnStack();
     Position pos0;
     m_.positionAt(m_.pc(), pos0);
     bool first = true;
@@ -223,13 +435,30 @@ void Session::go(Mode mode) {
         uint32_t pc = m_.pc();
         if (!first) {
             track(pc);
+            if (!abortSaid_ && ((haveAbort_ && pc == abortAt_) || (haveRtsAbort_ && pc == rtsAbortAt_))) {
+                abortSaid_ = abortStop_ = true;
+                // std::terminate, or the run-time's handler that it and an uncaught throw call - not any name with the word
+                bool viaTerminate = false;
+                for (const Frame &f : frames_) {
+                    if (f.interrupt) continue;
+                    const std::string fn = functionName(f.entry);
+                    if (fn == "_ZSt9terminatev" || fn == "_ZN5rts6x8Handlers9terminateEv" || fn == "__cxa_call_terminate") viaTerminate = true;
+                }
+                signalStop("SIGABRT", viaTerminate ? "std::terminate was called"
+                                      : haveAbort_ && pc == abortAt_ ? "abort() was called" : "the run-time ended the program as abort does");
+                return;
+            }
             if (const Breakpoint *b = breakAt(pc)) {
                 stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
                 return;
             }
+        }
+        // an interrupt taken since this command began is run through: only a breakpoint stops in it. A continue
+        // stops at none of what follows, and is not made to work the place and the level out at every packet.
+        if (!first && mode != Continue && interruptsOnStack() <= interrupts0) {
             Position p;
             bool here = m_.positionAt(pc, p) && p.known();
-            size_t depth = frames_.size();
+            size_t depth = level();
             if (mode == Next && ((here && depth <= depth0 && p != pos0) || depth < depth0)) { stopped(nullptr, false); return; }
             // A step into a callee passes its entry position - the function's own line, over the prologue - and
             // stops on its first statement, where gdb stops; one that returns stops in the caller wherever it lands.
@@ -242,7 +471,11 @@ void Session::go(Mode mode) {
         }
         first = false;
         m_.step();
+        uint32_t irp = 0;
+        if (m_.interruptReturned()) popInterrupt();
+        if (m_.interruptTaken(irp)) pushInterrupt(irp);
         std::fflush(stdout);
+        if (m_.faulted(signal, what)) { signalStop(signal, what); return; }
         if (m_.ended()) { exited(); return; }
     }
 }
@@ -271,6 +504,9 @@ void Session::cmdBreak(const std::string &arg) {
         b.file = file; b.line = used;
     } else {
         if (!m_.addressOfFunction(a, b.addr)) { line("Function \"" + a + "\" not defined."); return; }
+        // an interrupt routine of c90's and cpp11's: the wrapper X has no lines, X$body has the routine's
+        uint32_t body = 0;
+        if (m_.addressOfFunction(a + "$body", body)) b.addr = body;
         b.function = a;
         Position p;
         if (m_.positionAt(b.addr, p) && p.known()) { b.file = p.file; b.line = p.line; }
@@ -509,13 +745,18 @@ void Session::cmdSet(const std::string &arg) {
     m_.setReg(reg, value);
 }
 
-void Session::cmdBacktrace() {
+// backtrace [N]: the innermost N frames only, as gdb's, with its line when more follow.
+void Session::cmdBacktrace(const std::string &arg) {
     if (!alive_ || !started_) { line("No stack."); return; }
-    size_t n = frames_.empty() ? 1 : frames_.size();
-    for (size_t k = 0; k < n; k++) {
-        uint32_t pc = framePc(k);
-        if (k > 0 && pc == 0) break;          // the outermost frame's return address, never set: the start-up's
-        line("#" + std::to_string(k) + "  " + place(pc, k > 0));
+    std::vector<StackRow> rows = stack();
+    const size_t most = allDigits(trim(arg)) ? static_cast<size_t>(std::atoi(trim(arg).c_str())) : rows.size();
+    for (size_t k = 0; k < rows.size(); k++) {
+        uint32_t pc = rows[k].pc;
+        if (k > 0 && pc == 0 && !rows[k].interrupt) break;      // the outermost frame's return address, never set
+        if (k == most) { line("(More stack frames follow...)"); break; }
+        if (rows[k].interrupt) { line("#" + std::to_string(k) + "  <interrupt>"); continue; }
+        Position p;
+        line("#" + std::to_string(k) + "  " + place(pc, k > 0 || !m_.positionAt(pc, p)));      // a PC on no code: its address
     }
 }
 
@@ -523,10 +764,11 @@ void Session::cmdFrame(const std::string &arg) {
     std::string a = trim(arg);
     if (!alive_ || !started_) { line("No stack."); return; }
     size_t k = a.empty() ? frame_ : static_cast<size_t>(std::atoi(a.c_str()));
-    size_t n = frames_.empty() ? 1 : frames_.size();
-    if (k >= n) { line("No frame at level " + a + "."); return; }
+    std::vector<StackRow> rows = stack();
+    if (k >= rows.size()) { line("No frame at level " + a + "."); return; }
     frame_ = k;
-    uint32_t pc = framePc(k);
+    if (rows[k].interrupt) { line("#" + std::to_string(k) + "  <interrupt>"); return; }
+    uint32_t pc = rows[k].pc;
     line("#" + std::to_string(k) + "  " + place(pc, k > 0));
     Position p;
     if (m_.positionAt(pc, p) && p.known()) line(std::to_string(p.line) + "\t" + m_.sourceLine(p.file, p.line));
@@ -541,18 +783,23 @@ uint32_t Session::read32(uint32_t addr) const {
 // The selected frame's function's variables, from the tags the compilers wrote (-g).
 const std::vector<Variable> *Session::frameVariables() const {
     if (!alive_ || !started_) return nullptr;
+    std::vector<StackRow> rows = stack();
+    if (frame_ >= rows.size() || rows[frame_].interrupt) return nullptr;
     std::string fn;
     uint32_t entry = 0;
-    if (!m_.functionAt(framePc(frame_), fn, entry)) return nullptr;
+    if (!m_.functionAt(rows[frame_].pc, fn, entry)) return nullptr;
     return m_.variablesAt(entry);
 }
 
 // A variable of an inner block is there only while the selected frame is inside the block's code: frame 0 at
-// its pc, an outer frame at the call it made (the return address less one, which is still the call's).
+// its pc, an outer frame at the call it made (the return address less one, which is still the call's) - or, a
+// frame an interrupt stopped, at the packet it returns to.
 bool Session::inScope(const Variable &v) const {
     if (!v.scoped) return true;
-    uint32_t pc = framePc(frame_);
-    if (frame_ > 0 && pc > 0) pc -= 1;
+    std::vector<StackRow> rows = stack();
+    if (frame_ >= rows.size()) return false;
+    uint32_t pc = rows[frame_].pc;
+    if (!rows[frame_].exact && pc > 0) pc -= 1;
     return pc >= v.lo && pc < v.hi;
 }
 
@@ -565,16 +812,16 @@ const Variable *Session::variableNamed(const std::string &name) const {
     return found;
 }
 
-// A frame variable is at the frame's A15 plus its offset. Every function the compilers write keeps the
-// caller's A15 at the word its own A15 points to (STW A15, *B15 then MV B15, A15), so an outer frame's
-// A15 is read down that chain, one word a frame.
+// A frame variable is at the frame's A15 plus its offset. An outer frame's A15 is the one its code had when
+// it made the call, which the callee's frame recorded on entry (1.13; until then it was read down the chain of
+// A15s the prologues save, which a callee stopped at its first packet, or an interrupt routine, had not begun).
 bool Session::addressOf(const Variable &v, uint32_t &addr) const {
     if (v.global) {
         if (!m_.addressOfFunction(v.symbol, addr)) return false;
     } else {
-        uint32_t a15 = m_.reg(15);
-        for (size_t k = 0; k < frame_; k++) a15 = read32(a15);
-        addr = a15 + static_cast<uint32_t>(v.offset);
+        std::vector<StackRow> rows = stack();
+        if (frame_ >= rows.size() || rows[frame_].interrupt) return false;
+        addr = rows[frame_].a15 + static_cast<uint32_t>(v.offset);
     }
     if (v.deref) addr = read32(addr);
     return true;
@@ -843,6 +1090,8 @@ void Session::cmdRegisters() {
 }
 
 int Session::run() {
+    haveAbort_ = m_.addressOfFunction("abort", abortAt_) && m_.isFunctionEntry(abortAt_);
+    haveRtsAbort_ = m_.addressOfFunction("_ZN5rts6x11Termination5abortEv", rtsAbortAt_) && m_.isFunctionEntry(rtsAbortAt_);
     std::string input;
     while (std::getline(std::cin, input)) {
         std::string c = trim(input);
@@ -881,10 +1130,10 @@ int Session::run() {
         else if (verb == "step" || verb == "s") { if (!alive_ || !started_) line("The program is not being run."); else go(Step); }
         else if (verb == "finish" || verb == "fin") {
             if (!alive_ || !started_) line("The program is not being run.");
-            else if (frames_.size() <= 1) line("\"finish\" not meaningful in the outermost frame.");
+            else if (level() <= 1) line("\"finish\" not meaningful in the outermost frame.");
             else { line("Run till exit from #0  " + place(m_.pc(), false)); go(Finish); }
         }
-        else if (verb == "backtrace" || verb == "bt" || verb == "where") cmdBacktrace();
+        else if (verb == "backtrace" || verb == "bt" || verb == "where") cmdBacktrace(arg);
         else if (verb == "frame" || verb == "f") cmdFrame(arg);
         else if (verb == "print" || verb == "p") cmdPrint(arg, false);
         else if (verb == "whatis") cmdPrint(arg, true);
@@ -900,7 +1149,10 @@ int Session::run() {
         std::fflush(stdout);
     }
     std::fflush(stdout);
-    return alive_ ? 0 : (m_.status() & 0xff);
+    // a session left at a fault ends as the run would have ended there
+    std::string signal, what;
+    if (abortStop_) return 134;
+    return alive_ && !m_.faulted(signal, what) ? 0 : (m_.status() & 0xff);
 }
 
 }  // namespace

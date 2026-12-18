@@ -77,30 +77,30 @@ void Cpu::takeInterrupt() {
     r_[ISTP] = (r_[ISTP] & 0xfffffc00u) | (static_cast<uint32_t>(n) << 5);
     const uint32_t vector = r_[ISTP];
     idle_ = false;
-    interrupts_++;
     if (trace_) std::fprintf(stderr, "%8llu interrupt %d: from %s to its vector 0x%x\n", static_cast<unsigned long long>(cycle_), n, where(pc_).c_str(), vector);
     if (!prog_.code.count(vector)) {
         char at[16]; std::snprintf(at, sizeof at, "0x%x", vector);
         fault("interrupt " + std::to_string(n) + " has no instruction at its vector, " + at + ((r_[ISTP] & 0xfffffc00u) == 0
               ? " - ISTP was never set: MVC the address of the vector table into it"
-              : " - the table ISTP names must be aligned to 1024 bytes, with eight words for each interrupt"));
+              : " - the table ISTP names must be aligned to 1024 bytes, with eight words for each interrupt"), "SIGSEGV");
     }
+    interrupts_++;                     // counted once it is taken: a vector with no instruction is a fault where it was
     pc_ = vector;
 }
 
 // ---- memory ------------------------------------------------------------------
 void Cpu::check(uint32_t a, int size, bool aligned) {
     if (a + size > prog_.memory.size() || a + size < a)
-        fault("memory access at " + std::to_string(a) + " is outside memory");
+        fault("memory access at " + std::to_string(a) + " is outside memory", "SIGSEGV");
     // Nothing lives below the text - the C6747 has nothing at 0 either - so
     // a null pointer, and a small offset from one, faults here as there.
     if (a < prog_.textBase)
-        fault("memory access at " + std::to_string(a) + " is through a null pointer");
+        fault("memory access at " + std::to_string(a) + " is through a null pointer", "SIGSEGV");
     if (C6747Devices::owns(a))
         fault("a register of Timer0 or the interrupt controller is read and written as an aligned 32-bit word, and this is a " +
               std::to_string(size) + "-byte access at " + std::to_string(a));
     if (aligned && (a % size) != 0)
-        fault("a " + std::to_string(size) + "-byte access at " + std::to_string(a) + " is not aligned");
+        fault("a " + std::to_string(size) + "-byte access at " + std::to_string(a) + " is not aligned", "SIGBUS");
 }
 uint8_t Cpu::load8(uint32_t a) { check(a, 1, false); return prog_.memory[a]; }
 uint16_t Cpu::load16(uint32_t a) { check(a, 2, true); return rd16(prog_.memory, a); }
@@ -147,7 +147,8 @@ uint32_t Cpu::landedReg(int r) const {
     return v;
 }
 
-void Cpu::fault(const std::string &what) {
+void Cpu::fault(const std::string &what, const char *signal) {
+    if (debugging_) throw DebugStop{signal, what};
     std::fprintf(stderr, "sim6747: fault at %s, cycle %llu: %s\n", where(pc_).c_str(),
                  static_cast<unsigned long long>(cycle_), what.c_str());
     std::fprintf(stderr, "        A4=0x%x B4=0x%x A15=0x%x B3=0x%x B15=0x%x\n", r_[A4], r_[B4], r_[A15], r_[B3], r_[B15]);
@@ -194,6 +195,7 @@ void Cpu::applyPending() {
     }
     while (!branches_.empty() && branches_.front().at <= cycle_) {
         pc_ = branches_.front().target;
+        if (branches_.front().iret) interruptReturns_++;
         branches_.erase(branches_.begin());
         // After a taken branch's last delay slot the loop buffer goes idle - unless it is reloading, when program
         // fetch stops and the PC waits at the target (SPRUFE8 7.7.3.2, 7.9.6.3).
@@ -312,10 +314,10 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
     case Op::DINT: r_[TSR] = (r_[TSR] & ~4u) | ((r_[CSR] & 1u) << 2); r_[CSR] &= ~1u; return;
     case Op::RINT: r_[CSR] = (r_[CSR] & ~1u) | ((r_[TSR] >> 2) & 1u); return;
     case Op::MVD: write(w, dst, s1, d); return;
-    case Op::SWE: fault("SWE: a software exception"); return;
+    case Op::SWE: fault("SWE: a software exception", "SIGTRAP"); return;
     // SWBP n: a debugger halts here; a run ends, as CCS's would stop, and says so
     case Op::SWBP: fault("SWBP " + std::to_string(s1) + ", a software breakpoint - the program stops here, where a debugger "
-                         "would halt"); return;
+                         "would halt", "SIGTRAP"); return;
     case Op::MVK:  write(w, dst, static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(s1 & 0xffff))), 0); return;
     case Op::MVKL: write(w, dst, static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(s1 & 0xffff))), 0); return;
     case Op::MVKH: write(w, dst, (s1 & 0xffff0000u) | (r_[dst] & 0xffff), 0); return;
@@ -420,6 +422,7 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
         // B IRP ends an interrupt service routine: GIE takes PGIE back. B NRP ends the NMI's: NMIE is set again.
         if (o[0].kind == Operand::Reg && o[0].reg == IRP) r_[CSR] = (r_[CSR] & ~1u) | ((r_[CSR] >> 1) & 1u);
         if (o[0].kind == Operand::Reg && o[0].reg == NRP) r_[IER] |= 2u;
+        iretIssued_ = o[0].kind == Operand::Reg && (o[0].reg == IRP || o[0].reg == NRP);
         branched = true;
         target = s1;
         return;
@@ -469,7 +472,7 @@ void Cpu::execute(const Instr &in, std::vector<Pending> &w, bool &branched, uint
 
 void Cpu::executePacket() {
     std::map<uint32_t, Instr>::const_iterator it = prog_.code.find(pc_);
-    if (it == prog_.code.end()) fault("no instruction here");
+    if (it == prog_.code.end()) fault("no instruction here", "SIGSEGV");
     // Gather the packet: this instruction and those marked || after it.
     std::vector<const Instr *> packet;
     packet.push_back(&it->second);
@@ -507,7 +510,7 @@ void Cpu::executePacket() {
         uint32_t target = 0;
         execute(*in, writes, branched, target);
         if (branched) {
-            Branch b; b.at = cycle_ + 6; b.target = target;
+            Branch b; b.at = cycle_ + 6; b.target = target; b.iret = iretIssued_; iretIssued_ = false;
             branches_.push_back(b);
         }
     }
@@ -617,7 +620,7 @@ void Cpu::loopCycle() {
         if (L.progLeft > 0) L.progLeft--;
         else {
             std::map<uint32_t, Instr>::const_iterator it = prog_.code.find(pc_);
-            if (it == prog_.code.end()) fault("no instruction here");
+            if (it == prog_.code.end()) fault("no instruction here", "SIGSEGV");
             prog.push_back(&it->second);
             uint32_t next = pc_ + 4;
             for (;;) {
@@ -693,7 +696,7 @@ void Cpu::loopCycle() {
         bool branched = false;
         uint32_t target = 0;
         execute(*in, writes, branched, target);
-        if (branched) { Branch b; b.at = cycle_ + 6; b.target = target; branches_.push_back(b); }
+        if (branched) { Branch b; b.at = cycle_ + 6; b.target = target; b.iret = iretIssued_; iretIssued_ = false; branches_.push_back(b); }
     }
 
     // SPKERNEL: the iteration is loaded; program fetch waits for the epilog's delay, fstg stages and fcyc cycles.
@@ -799,9 +802,9 @@ void Cpu::stepOne() {
     if (idle_) {
         // IDLE ends when an interrupt is taken: a cycle passes, unless none ever could be
         if (!(r_[CSR] & 1u) || !(r_[IER] & 2u) || (r_[IER] & 0xfff0u) == 0)
-            fault("IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU");
+            fault("IDLE with interrupts off (GIE, NMIE or every bit of IER clear): nothing can wake the CPU", "SIGTRAP");
         if ((r_[IFR] & r_[IER] & 0xfff0u) == 0 && !dev_.counting())
-            fault("IDLE with no timer counting: nothing will wake the CPU");
+            fault("IDLE with no timer counting: nothing will wake the CPU", "SIGTRAP");
         tick();
         return;
     }
@@ -811,7 +814,7 @@ void Cpu::stepOne() {
     std::string name;
     for (std::map<std::string, uint32_t>::const_iterator n = prog_.natives.begin(); n != prog_.natives.end(); ++n)
         if (n->second == pc_) name = n->first;
-    if (name.empty()) fault("a branch below the text base");
+    if (name.empty()) fault("a branch below the text base", "SIGSEGV");
     // Everything pending lands before the library runs, as it would have by
     // the time a real callee's first instruction read anything.
     completeDeferred();
@@ -824,6 +827,17 @@ void Cpu::stepOne() {
     if (!running_) return;
     pc_ = r_[B3];
     cycle_++;
+}
+
+// One step under --debug: a fault stops here, the state as it was, for the debugger to show.
+void Cpu::debugStep() {
+    if (!stopSignal_.empty()) return;
+    try {
+        step();
+    } catch (const DebugStop &s) {
+        stopSignal_ = s.signal; stopWhat_ = s.what;
+        exitCode_ = s.signal == "SIGABRT" ? 134 : 70;
+    }
 }
 
 uint32_t Cpu::callback(uint32_t fn, uint32_t a4, uint32_t b4) {

@@ -2,7 +2,8 @@
 
 // --debug: a debugger session over stdin and stdout, in gdb's words - the subset RIDE's Debug session
 // speaks to gdb (break FILE:LINE, run, continue, next, step, finish, backtrace, frame, print, delete,
-// echo, quit) answered in gdb's shapes, so that an editor built to read gdb reads this unchanged. One
+// echo, quit) answered in gdb's shapes, so that an editor built to read gdb reads this unchanged - a fault
+// as gdb's "Program received signal ..." stop, an interrupt as a frame of its own (Debug.cpp). One
 // shell, written once, over the Machine below: vm6747 runs the assembly text under it, sim6747 the
 // linked image (its src/Debug.* is this file, copied).
 
@@ -123,6 +124,17 @@ public:
     virtual bool read(uint32_t addr, uint8_t *buf, size_t n) const { (void)addr; (void)buf; (void)n; return false; }
     // And written, for set variable; false where there is none.
     virtual bool write(uint32_t addr, const uint8_t *buf, size_t n) { (void)addr; (void)buf; (void)n; return false; }
+    // The last step() took an interrupt (1.13): the PC is at its vector, and returnPc is the packet the interrupted
+    // code resumes at - IRP, which the routine's B IRP goes back to.
+    virtual bool interruptTaken(uint32_t &returnPc) const { (void)returnPc; return false; }
+    // The last step() landed the branch that ends an interrupt's routine - B IRP (or B NRP): the PC is back on the
+    // packet the interrupt took the place of. The shell pops the interrupt's frame on this word, not on an address.
+    virtual bool interruptReturned() const { return false; }
+    // The machine has stopped by itself (1.13): a fault - a load or store where there is no memory, a PC on no
+    // instruction, an instruction it cannot run, SWE - or the run-time's terminate. signal is the one gdb would name
+    // (SIGSEGV, SIGILL, SIGTRAP, SIGABRT), what says what happened; pc() is the instruction that faulted, and the
+    // registers and memory stay as they were, for backtrace and info locals. It cannot go on from there.
+    virtual bool faulted(std::string &signal, std::string &what) const { (void)signal; (void)what; return false; }
 };
 
 // Run the session: commands from stdin until quit or end of input. The exit status to return.

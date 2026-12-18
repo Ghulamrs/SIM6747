@@ -1,0 +1,8 @@
+# project: ./null-store
+# machine: vm6747
+run
+backtrace
+info args
+frame 1
+info locals
+continue

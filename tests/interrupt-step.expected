@@ -1,0 +1,70 @@
+Breakpoint 1 at 0x........: file main.c, line 32.
+Starting program: interrupt-step.out
+Timer0 interrupts every 700 clocks, 10 times
+
+Breakpoint 1, timer_isr () at main.c:32
+32	    INTCTLSTAT = 3;                         /* the interrupt stays enabled; its status bit is cleared */
+#0  timer_isr () at main.c:32
+#1  <interrupt>
+#2  0x........ in main () at main.c:53
+#3  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#4  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+Run till exit from #0  timer_isr () at main.c:32
+0x........ in main () at main.c:53
+53	    while (seen < TICKS)
+#0  main () at main.c:53
+#1  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#2  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 1
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 2
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 3
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 4
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 5
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 6
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 7
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 8
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 9
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+55	            seen++;
+56	            printf("tick %d\n", seen);
+tick 10
+53	    while (seen < TICKS)
+Continuing.
+10 ticks counted, and the timer has stopped
+[Inferior 1 (process 1) exited normally]
