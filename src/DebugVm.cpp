@@ -36,7 +36,7 @@ public:
             natives_[n->second] = n->first;
         // -g: each function's variables, by the address its label names
         std::map<std::string, std::vector<dbg::Variable> > byLabel;
-        dbg::readTags(prog_.dwTags, byLabel, types_);
+        dbg::readTags(prog_.dwTags, byLabel, types_, &globals_);
         for (std::map<uint32_t, std::string>::const_iterator f = functions_.begin(); f != functions_.end(); ++f) {
             std::map<std::string, std::vector<dbg::Variable> >::const_iterator t = byLabel.find(f->second);
             if (t == byLabel.end()) continue;
@@ -69,6 +69,12 @@ public:
         std::map<uint32_t, Instr>::const_iterator i = prog_.code.find(pc);
         return i != prog_.code.end() && i->second.rowStart;
     }
+    bool nextRow(uint32_t pc, uint32_t &next) const override {
+        for (std::map<uint32_t, Instr>::const_iterator i = prog_.code.upper_bound(pc); i != prog_.code.end(); ++i)
+            if (i->second.rowStart) { next = i->first; return true; }
+        return false;
+    }
+    const std::vector<dbg::Variable> *globals() const override { return globals_.empty() ? nullptr : &globals_; }
     bool positionAt(uint32_t pc, dbg::Position &p) const override {
         std::map<uint32_t, Instr>::const_iterator i = prog_.code.find(pc);
         if (i == prog_.code.end()) return false;
@@ -151,6 +157,7 @@ public:
 private:
     std::map<uint32_t, std::vector<dbg::Variable> > variables_;
     std::map<std::string, dbg::TypeInfo> types_;
+    std::vector<dbg::Variable> globals_;          // the program's own objects (1.14)
     Cpu &cpu_;
     Program &prog_;
     Runtime &rt_;

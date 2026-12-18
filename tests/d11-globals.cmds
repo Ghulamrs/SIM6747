@@ -1,0 +1,25 @@
+# source: d11-globals
+break main.c:21
+break main.c:27
+run
+print calls
+print hidden
+print counter
+continue
+print counter
+print hidden
+print ratio
+print name
+print origin
+print table
+print zeroed
+print table[2]
+print origin.y
+print &counter
+whatis ratio
+print counter + hidden
+set var counter = 99
+print counter
+info locals
+delete
+continue

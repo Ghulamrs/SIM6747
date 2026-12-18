@@ -38,6 +38,8 @@ public:
     bool hasLines() const override;
     std::string noLinesWhy() const override;
     bool startsRow(uint32_t pc) const override;
+    bool nextRow(uint32_t pc, uint32_t &next) const override;
+    const std::vector<dbg::Variable> *globals() const override;
     bool positionAt(uint32_t pc, dbg::Position &p) const override;
     bool addressOfLine(const std::string &file, int line, uint32_t &addr, int &lineUsed) const override;
     bool functionAt(uint32_t pc, std::string &name, uint32_t &entry) const override;
@@ -64,6 +66,7 @@ private:
     std::set<uint32_t> functions_;
     std::map<uint32_t, std::vector<dbg::Variable> > variables_;
     std::map<std::string, dbg::TypeInfo> types_;
+    std::vector<dbg::Variable> globals_;          // the program's own objects (GRIDE's sim6747 1.14)
     std::map<std::string, std::vector<std::string> > sources_;
 };
 

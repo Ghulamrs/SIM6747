@@ -1,0 +1,48 @@
+Breakpoint 1 at 0x........: file main.c, line 9.
+Starting program: main.s
+
+Breakpoint 1, main () at main.c:9
+9	    while (i < 3) {
+10	        i++;
+11	        if (i == 5) {
+15	    }
+9	    while (i < 3) {
+10	        i++;
+11	        if (i == 5) {
+15	    }
+9	    while (i < 3) {
+10	        i++;
+11	        if (i == 5) {
+15	    }
+9	    while (i < 3) {
+16	    while (i < 6)
+17	        if (i++ == 9)
+16	    while (i < 6)
+17	        if (i++ == 9)
+16	    while (i < 6)
+17	        if (i++ == 9)
+16	    while (i < 6)
+20	        k++;
+21	        if (k == 9)
+23	        k++;
+24	    } while (k < 7);
+20	        k++;
+21	        if (k == 9)
+23	        k++;
+24	    } while (k < 7);
+20	        k++;
+21	        if (k == 9)
+23	        k++;
+24	    } while (k < 7);
+20	        k++;
+21	        if (k == 9)
+23	        k++;
+24	    } while (k < 7);
+25	    for (; i < 3;)
+27	    printf("%d %d %d %d\n", 3, hits, i, k);
+3 0 6 8
+28	}
+$1 = 6
+$2 = 8
+Continuing.
+[Inferior 1 (process 1) exited normally]

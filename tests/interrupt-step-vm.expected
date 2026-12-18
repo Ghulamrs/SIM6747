@@ -17,19 +17,14 @@ Run till exit from #0  timer_isr () at main.c:32
 tick 1
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
 55	            seen++;
@@ -37,24 +32,29 @@ tick 1
 tick 2
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
-56	            printf("tick %d\n", seen);
 53	    while (seen < TICKS)
 54	        if (ticks != seen) {
 55	            seen++;
-Continuing.
+56	            printf("tick %d\n", seen);
 tick 3
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+Continuing.
 tick 4
 tick 5
 tick 6

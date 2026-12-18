@@ -1,0 +1,45 @@
+# source: d10-loops
+break main.c:9
+run
+delete
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+next
+print i
+print k
+continue

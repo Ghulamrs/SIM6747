@@ -1,0 +1,16 @@
+Breakpoint 1 at 0x........: file main.c, line 7.
+Breakpoint 2 at 0x........: file main.c, line 8.
+Starting program: d6-entry-c90.out
+
+Breakpoint 1, twice () at main.c:7
+7	static int twice(int v) { return v * 2; }
+v = 9
+Continuing.
+
+Breakpoint 2, area () at main.c:8
+8	static double area(const struct Rect *r) { return r->w * r->h; }
+r = (struct Rect *) 0x........
+$1 = {id = 1, w = 4.5, h = 2}
+Continuing.
+18 9
+[Inferior 1 (process 1) exited normally]

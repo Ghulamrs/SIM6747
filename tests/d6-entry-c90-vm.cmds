@@ -1,0 +1,11 @@
+# source: d6-entry-c90
+# machine: vm6747
+break main.c:7
+break main.c:8
+run
+info args
+continue
+info args
+print *r
+delete
+continue

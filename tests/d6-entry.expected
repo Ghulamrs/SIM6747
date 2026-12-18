@@ -1,0 +1,19 @@
+Breakpoint 1 at 0x........: file main.cpp, line 47.
+Starting program: d6-entry.out
+
+Breakpoint 1, main () at main.cpp:47
+47	    int t = twice(9);
+_ZL5twicei () at main.cpp:14
+14	static inline int twice(int v) { return v * 2; }
+v = 9
+Breakpoint 2 at 0x........: file main.cpp, line 11.
+Continuing.
+
+Breakpoint 2, _ZNK4Rect4areaEv () at main.cpp:11
+11	    double area() const { return w * h; }
+this = (const struct Rect *) 0x........
+$1 = {id = 1, w = 4.5, h = 2}
+Continuing.
+18 8 2 1 9
+caught too big
+[Inferior 1 (process 1) exited normally]

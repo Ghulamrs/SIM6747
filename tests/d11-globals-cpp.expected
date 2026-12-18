@@ -1,0 +1,20 @@
+Breakpoint 1 at 0x........: file main.cpp, line 31.
+Starting program: d11-globals-cpp.out
+
+Breakpoint 1, main () at main.cpp:31
+31	    std::printf("%d %d %g %s %d %d %d %d %d\n", r, counter, ratio, name, origin.x, origin.y, table[2], geo::depth, s.sides() + Shape::made);
+$1 = 8
+$2 = 42
+$3 = 2.5
+$4 = (const char *) 0x........ "gride"
+$5 = {x = 3, y = -4}
+$6 = {10, 20, 30, 40}
+$7 = 12
+$8 = 5
+$9 = 24
+type = int
+s = {}
+r = 51
+Continuing.
+51 8 2.5 gride 3 -4 30 12 5
+[Inferior 1 (process 1) exited normally]

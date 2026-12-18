@@ -54,7 +54,30 @@
                  (uncaught\main.cpp, by cpp11). Each stops as gdb stops on a signal - SIGSEGV or SIGABRT, the
                  line, a backtrace that holds main, the locals - and a continue ends it with the signal. 1.12
                  ended the session ("exited with code 0106"), or ran abort to its end.
-    <name>-vm    the same sessions on vm6747 1.8, the shell's other machine.
+    d6-entry, d6-entry-c90  sim6747 1.14 (debug finding 6, its C6747 half; WP2.5's Windows reproducers,
+                 sources\d6-entry*): a breakpoint on a one-line function's line - Rect::area(), twice(), area() -
+                 stops after the prologue, where the parameters are stored: *this = {id = 1, w = 4.5, h = 2},
+                 v = 9. 1.13 stopped on the entry: v = -1055840672, *this all zeros.
+    d10-timer, d10-loops  c90 1.24 and cpp11 2.8 (debug finding 10): a loop's back edge has a row of its own,
+                 the body's closing brace (or the loop's line), and a function's closing brace has one: in the
+                 timer example, next goes 53, 54, 53 while seen is 0 (1.23 went 53, 54, 56, the if's body);
+                 in sources\d10-loops (the audit's t7) 9, 10, 11, 15, as on Windows, a do loop's } while, and
+                 the function's }. Since 1.24 a step also stops on a function's }, so interrupt-return's steps
+                 and interrupt-step-vm's nexts were written again.
+    d11-globals, d11-globals-cpp  c90 1.24, cpp11 2.8 and sim6747 1.14 (debug finding 11, the audit's t1): the
+                 program's own objects - extern, file static, function static, in a namespace, a static member -
+                 have tags (DW_TAG_variable at DW_OP_addr) and print as on Windows: counter, hidden, ratio, name,
+                 origin, table, geo::depth. 1.13 said No symbol "counter" in current context.
+    d8-break, d8-break-next  sim6747 1.15 and vm6747 1.10 (debug finding 8, Break All; WP2.8): sources\d8-break
+                 spins until a debugger sets its stop. An `interrupt` line 2.5 s into a continue - and into a next
+                 over the call - stops it as gdb does: "Program received signal SIGINT, Interrupt.", in spin, the
+                 backtrace spin and main, turns counted; set var stop = 1 (and finish, next) and it ends normally.
+                 1.14 never looked at its input while the program ran: the session ran out of time.
+    d8-break-stray  an `interrupt` while the program is stopped - before run, at a breakpoint - does nothing: the
+                 nexts and the continue after it run on, with no SIGINT (the loop bounded by a replace: line).
+    <name>-vm    the same sessions on vm6747 1.8 (1.9 for d6, d10 and d11, 1.10 for d8), the shell's other machine.
+  A line `# wait <ms>` among the commands makes the session's input a pipe instead of a file: the commands go down
+  it one by one, and that line is a pause before the next, so that one comes while the program runs.
 
   A first line `# project: ./<folder>` names a folder beside this file instead; the objects (.obj) in it are
   linked as they are - but one with a .c, .cpp or .asm of its name there is built from that, not linked twice -
@@ -161,15 +184,40 @@ foreach ($cmds in @(Get-ChildItem $here -Filter *.cmds | Sort-Object Name | Wher
                        else { @('--run', '--debug', "$name.out") }
 
             $t = [Diagnostics.Stopwatch]::StartNew()
-            # the commands from a file of bytes, as a shell's `<` gives them (a writer on the process's input would begin with a
-            # byte-order mark, and the first command with it)
-            [IO.File]::WriteAllText((Join-Path $dir 'session.in'), (($commands -join "`n") + "`n"), [Text.Encoding]::ASCII)
-            $p = Start-Process -FilePath (Join-Path $Bin $machine) -ArgumentList $runArgs -WorkingDirectory $dir `
-                 -RedirectStandardInput (Join-Path $dir 'session.in') -RedirectStandardOutput (Join-Path $dir 'session.out') `
-                 -RedirectStandardError (Join-Path $dir 'session.err') -NoNewWindow -PassThru
-            $ended = $p.WaitForExit($limit * 1000)
-            if (-not $ended) { $p.Kill(); $p.WaitForExit() }      # this session's own process, and no other
-            $text = [IO.File]::ReadAllText((Join-Path $dir 'session.out'))
+            if (@($commands | Where-Object { $_ -match '^#\s*wait\s+\d+' }).Count) {
+                # the commands down a pipe, one by one, with the pauses between them (Break All's sessions): bytes written
+                # to the pipe itself, not through the process's writer, which would begin with a byte-order mark
+                $psi = New-Object Diagnostics.ProcessStartInfo (Join-Path $Bin $machine), (($runArgs | ForEach-Object { "`"$_`"" }) -join ' ')
+                $psi.WorkingDirectory = $dir; $psi.UseShellExecute = $false
+                $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+                $p = [Diagnostics.Process]::Start($psi)
+                $outRead = $p.StandardOutput.ReadToEndAsync(); $errRead = $p.StandardError.ReadToEndAsync()
+                $pipe = $p.StandardInput.BaseStream
+                try {
+                    foreach ($c in $commands) {
+                        if ($c -match '^#\s*wait\s+(\d+)') { Start-Sleep -Milliseconds ([int]$Matches[1]); continue }
+                        $bytes = [Text.Encoding]::ASCII.GetBytes($c + "`n"); $pipe.Write($bytes, 0, $bytes.Length); $pipe.Flush()
+                    }
+                    $pipe.Close()
+                } catch { }     # the session ended early, and its pipe with it
+                $ended = $p.WaitForExit($limit * 1000)
+                if (-not $ended) { $p.Kill() }      # this session's own process, and no other
+                $p.WaitForExit()
+                $text = $outRead.Result
+                [IO.File]::WriteAllText((Join-Path $dir 'session.out'), $text)
+                [IO.File]::WriteAllText((Join-Path $dir 'session.err'), $errRead.Result)
+            } else {
+                # the commands from a file of bytes, as a shell's `<` gives them (a writer on the process's input would begin with a
+                # byte-order mark, and the first command with it)
+                [IO.File]::WriteAllText((Join-Path $dir 'session.in'), (($commands -join "`n") + "`n"), [Text.Encoding]::ASCII)
+                $p = Start-Process -FilePath (Join-Path $Bin $machine) -ArgumentList $runArgs -WorkingDirectory $dir `
+                     -RedirectStandardInput (Join-Path $dir 'session.in') -RedirectStandardOutput (Join-Path $dir 'session.out') `
+                     -RedirectStandardError (Join-Path $dir 'session.err') -NoNewWindow -PassThru
+                $ended = $p.WaitForExit($limit * 1000)
+                if (-not $ended) { $p.Kill(); $p.WaitForExit() }      # this session's own process, and no other
+                $text = [IO.File]::ReadAllText((Join-Path $dir 'session.out'))
+            }
         } finally { Pop-Location }
         $said = ([regex]::Replace($text.Replace("`r`n", "`n"), '0x[0-9a-fA-F]{8}', '0x........'))
         # a breakpoint's address is written short (vm6747's code begins at 0x1000)

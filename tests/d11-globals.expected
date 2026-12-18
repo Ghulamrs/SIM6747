@@ -1,0 +1,30 @@
+Breakpoint 1 at 0x........: file main.c, line 21.
+Breakpoint 2 at 0x........: file main.c, line 27.
+Starting program: d11-globals.out
+
+Breakpoint 1, bump () at main.c:21
+21	    return counter + hidden + calls;
+$1 = 1
+$2 = 42
+$3 = 8
+Continuing.
+
+Breakpoint 2, main () at main.c:27
+27	    printf("%d %d %g %s %d %d %d %d\n", r, counter, ratio, name, origin.x, origin.y, table[2], zeroed);
+$4 = 8
+$5 = 42
+$6 = 2.5
+$7 = (char *) 0x........ "gride"
+$8 = {x = 3, y = -4}
+$9 = {10, 20, 30, 40}
+$10 = 0
+$11 = 30
+$12 = -4
+$13 = (int *) 0x........
+type = double
+$14 = 50
+$15 = 99
+r = 51
+Continuing.
+51 99 2.5 gride 3 -4 30 0
+[Inferior 1 (process 1) exited normally]

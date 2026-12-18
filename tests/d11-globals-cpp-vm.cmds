@@ -1,0 +1,17 @@
+# source: d11-globals-cpp
+# machine: vm6747
+break main.cpp:31
+run
+print counter
+print hidden
+print ratio
+print *name
+print origin
+print table
+print geo::depth
+print Shape::made
+print geo::depth * 2
+whatis geo::depth
+info locals
+delete
+continue

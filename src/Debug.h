@@ -59,10 +59,12 @@ struct TypeInfo {
 };
 
 // The .dwtag / .dwendtag lines, one to a line, read into each function's variables by its label
-// (DW_AT_low_pc), and into the types by name. A line it does not understand is passed over.
+// (DW_AT_low_pc), and into the types by name. A line it does not understand is passed over. A variable
+// tagged outside any subprogram (1.14: c90 1.24 and cpp11 2.8 write one for each file-scope, namespace-scope
+// and static member object) is a global, at its symbol: into globals, where one is given.
 void readTags(const std::string &text, std::map<std::string, std::vector<Variable> > &byLabel);
 void readTags(const std::string &text, std::map<std::string, std::vector<Variable> > &byLabel,
-              std::map<std::string, TypeInfo> &types);
+              std::map<std::string, TypeInfo> &types, std::vector<Variable> *globals = nullptr);
 
 // Where an instruction came from: a file as the compiler named it, a line, or no line at all (0).
 struct Position {
@@ -105,6 +107,8 @@ public:
     virtual bool positionAt(uint32_t pc, Position &p) const = 0;
     // A line-table row begins at pc (a .dwpsn put it there) - a statement starts, even on the line before it.
     virtual bool startsRow(uint32_t pc) const { (void)pc; return false; }
+    // The first row that begins after pc, in pc's run of code (1.14): where a function's code goes on past its entry.
+    virtual bool nextRow(uint32_t pc, uint32_t &next) const { (void)pc; (void)next; return false; }
     // The first address of LINE in the file, or of the nearest line after it that has code; lineUsed says
     // which. The file is a name alone - any source of that name - or a path: then the sources that share
     // the most of it (sharedTail), so two sources of one name in two folders are two files.
@@ -120,6 +124,8 @@ public:
     virtual const std::vector<Variable> *variablesAt(uint32_t entry) const { (void)entry; return nullptr; }
     // -g: a type the compilers described, by name, or null.
     virtual const TypeInfo *typeNamed(const std::string &name) const { (void)name; return nullptr; }
+    // -g: the program's file-scope, namespace-scope and static member objects (1.14), or null when it names none.
+    virtual const std::vector<Variable> *globals() const { return nullptr; }
     // Memory as the program sees it; false where there is none.
     virtual bool read(uint32_t addr, uint8_t *buf, size_t n) const { (void)addr; (void)buf; (void)n; return false; }
     // And written, for set variable; false where there is none.

@@ -1,0 +1,11 @@
++ ^spinning
++ ^Breakpoint 1, main \(\) at main\.c:23
++ ^Program received signal SIGINT, Interrupt\.$
++ spin \(\) at main\.c:1[1-4]$
++ ^1[1-4]\t
++ ^#0\s.*spin \(\) at main\.c:1[1-4]$
++ ^#1\s.*main \(\) at main\.c:24$
++ ^turns = [1-9][0-9]{3,}$
++ ^stopped after many turns
++ ^\[Inferior 1 \(process 1\) exited normally\]
+- SIGSEGV|SIGABRT|terminated|Undefined command

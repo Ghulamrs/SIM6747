@@ -1,7 +1,7 @@
-©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.19
-Release seal, version 1.19, sealed 18-12-2026
+©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.20
+Release seal, version 1.20, sealed 18-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 41 files, seal ED822892
+CRC32  size  file - 41 files, seal 4CD029AF
 ------------------------------------------------------------------
 FFA3CCC7     37645  src/Asm.cpp
 7E57EAB1       993  src/Asm.h
@@ -28,13 +28,13 @@ F7D17E62    192663  src/C6xOpcodes.inc
 178238A7       125  src/C6xServe.h
 1BF4BF78     44974  src/Cpu.cpp
 F4E6E216     10611  src/Cpu.h
-AD5063B1     65879  src/Debug.cpp
-D23E3CE7      9092  src/Debug.h
+5CCE8731     71322  src/Debug.cpp
+19DA91F2      9757  src/Debug.h
 4179105B      3362  src/DebugC6x.cpp
 8F3EC285      1023  src/DebugC6x.h
-B3D628C8     15771  src/DebugImage.cpp
-EAEE831D      3237  src/DebugImage.h
-351C138A      8636  src/DebugVm.cpp
+D76E34AC     16368  src/DebugImage.cpp
+C501EFD2      3465  src/DebugImage.h
+E78202D2      9123  src/DebugVm.cpp
 F055D215       299  src/DebugVm.h
 9E36C25F      8677  src/Devices.h
 3BCCE6F2     11235  src/Isa.cpp
@@ -43,6 +43,6 @@ F055D215       299  src/DebugVm.h
 82C1DAAD      3582  src/Program.h
 05FC4F27     81899  src/Runtime.cpp
 23AFC0A2      4947  src/Runtime.h
-A7DC8AB5      9946  src/main.cpp
+82AB6DC2      9946  src/main.cpp
 ------------------------------------------------------------------
 Sealed on 18-12-2026

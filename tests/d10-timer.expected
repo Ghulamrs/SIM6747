@@ -1,0 +1,28 @@
+Breakpoint 1 at 0x........: file main.c, line 53.
+Starting program: d10-timer.out
+Timer0 interrupts every 100000 clocks, 10 times
+
+Breakpoint 1, main () at main.c:53
+53	    while (seen < TICKS)
+seen = 0
+$1 = 0
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+53	    while (seen < TICKS)
+54	        if (ticks != seen) {
+$2 = 0
+$3 = 0
+Continuing.
+tick 1
+tick 2
+tick 3
+tick 4
+tick 5
+tick 6
+tick 7
+tick 8
+tick 9
+tick 10
+10 ticks counted, and the timer has stopped
+[Inferior 1 (process 1) exited normally]

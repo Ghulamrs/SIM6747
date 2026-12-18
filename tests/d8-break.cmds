@@ -1,0 +1,11 @@
+# source: d8-break
+# seconds: 40
+break main.c:23
+run
+continue
+# wait 2500
+interrupt
+backtrace
+info locals
+set var stop = 1
+continue

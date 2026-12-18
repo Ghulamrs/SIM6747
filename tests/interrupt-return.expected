@@ -10,48 +10,57 @@ helper () at main.c:37
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 41	    return s;
+42	}
 main () at main.c:69
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 main () at main.c:70
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 helper () at main.c:37
@@ -60,48 +69,57 @@ helper () at main.c:37
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 41	    return s;
+42	}
 main () at main.c:69
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 main () at main.c:70
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 helper () at main.c:37
@@ -110,243 +128,213 @@ helper () at main.c:37
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 40	        s += leaf(a * k) + work;
 leaf () at main.c:32
 32	    return a + 1;
+33	}
 helper () at main.c:40
 40	        s += leaf(a * k) + work;
 39	    for (k = 0; k < 6; k++)
 41	    return s;
-main () at main.c:69
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-leaf () at main.c:32
-32	    return a + 1;
-main () at main.c:70
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-helper () at main.c:37
-37	    int k, s = 0;
-39	    for (k = 0; k < 6; k++)
-40	        s += leaf(a * k) + work;
-leaf () at main.c:32
-32	    return a + 1;
-helper () at main.c:40
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-40	        s += leaf(a * k) + work;
-leaf () at main.c:32
-32	    return a + 1;
-helper () at main.c:40
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-40	        s += leaf(a * k) + work;
-leaf () at main.c:32
-32	    return a + 1;
-helper () at main.c:40
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-40	        s += leaf(a * k) + work;
-leaf () at main.c:32
-32	    return a + 1;
-helper () at main.c:40
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-#0  helper () at main.c:39
+42	}
+#0  helper () at main.c:42
 #1  0x........ in main () at main.c:69
 #2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 (More stack frames follow...)
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-40	        s += leaf(a * k) + work;
-39	    for (k = 0; k < 6; k++)
-41	    return s;
 main () at main.c:69
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
 69	        sum += helper(seen);
 70	        sum = leaf(sum);
 71	        seen++;
+72	    }
 68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-68	    while (ticks < TICKS) {
-69	        sum += helper(seen);
-70	        sum = leaf(sum);
-71	        seen++;
-#0  main () at main.c:71
+#0  main () at main.c:68
 (More stack frames follow...)
 Breakpoint 2 at 0x........: file main.c, line 44.
 Continuing.
@@ -355,12 +343,12 @@ Breakpoint 2, timer_isr () at main.c:44
 44	interrupt void timer_isr(void)
 #0  timer_isr () at main.c:44
 #1  <interrupt>
-#2  0x........ in leaf () at main.c:32
+#2  0x........ in helper () at main.c:39
 (More stack frames follow...)
 Run till exit from #0  timer_isr () at main.c:44
-0x........ in leaf () at main.c:32
-32	    return a + 1;
-#0  leaf () at main.c:32
+0x........ in helper () at main.c:39
+39	    for (k = 0; k < 6; k++)
+#0  helper () at main.c:39
 (More stack frames follow...)
 Continuing.
 60 ticks counted in 103 turns

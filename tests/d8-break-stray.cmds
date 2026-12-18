@@ -1,0 +1,11 @@
+# source: d8-break
+# replace: main.c | while (!stop) { | while (!stop && turns < 200000) {
+# seconds: 40
+interrupt
+break main.c:23
+run
+# wait 1500
+interrupt
+next
+next
+continue

@@ -1,0 +1,7 @@
++ ^Breakpoint 1, main \(\) at main\.c:23
++ ^24\t
++ ^25\t
++ ^stopped after many turns
++ ^\[Inferior 1 \(process 1\) exited normally\]
+- SIGINT
+- Undefined command

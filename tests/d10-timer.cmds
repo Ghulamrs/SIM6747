@@ -1,0 +1,14 @@
+# project: c6747-timer
+break main.c:53
+run
+info locals
+print ticks
+delete
+next
+next
+next
+next
+next
+print seen
+print ticks
+continue

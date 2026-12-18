@@ -50,8 +50,24 @@
 // "std::terminate was called" is said only with std::terminate or the run-time's terminate handler on the stack.
 // On stderr sim6747 writes its fault line ("sim6747: at 0x..., cycle N: ... (main.c:8)") under --debug as under
 // --run; vm6747 under --debug writes none - what happened is in the "Program received signal" line alone.
+//
+// Break All (sim6747 1.15, vm6747 1.10; the full-scale audit's D8): while continue, next, step or finish runs the
+// program, stdin is looked at every 65,536 packets, without waiting and without taking anything (PeekNamedPipe -
+// a pipe, as the outlooks give it; a console or a file is not looked at). An "interrupt" line there stops the run
+// as gdb stops on Ctrl+C, at the packet it had reached, the state kept, shown as a signal is shown:
+//     Program received signal SIGINT, Interrupt.
+//     0xc0001234 in spin () at main.c:12            (or "#1  0x... in main () at main.c:20", as for SIGABRT)
+//     12	        turns++;
+// Going on from it goes on, as from a breakpoint. The line itself is read later, by the command loop, where it
+// does nothing - as it does when it comes while the program is stopped.
 
 #include "Debug.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 #include <cctype>
 #include <cstdio>
@@ -69,6 +85,29 @@ std::string trim(const std::string &s) {
     if (a == std::string::npos) return std::string();
     size_t b = s.find_last_not_of(" \t\r\n");
     return s.substr(a, b - a + 1);
+}
+
+// A UTF-8 byte-order mark at the start of the commands is taken away (1.15), as gride-dbg does: a .NET writer on the
+// session's input begins with one when the writing process's console is set to UTF-8, and the first command was refused.
+std::string withoutMark(const std::string &s) {
+    return s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF
+         ? s.substr(3) : s;
+}
+
+// Break All (1.15): an "interrupt" line among those waiting on stdin, looked at and left there
+bool interruptWaiting() {
+#ifdef _WIN32
+    static const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    static const bool pipe = in != INVALID_HANDLE_VALUE && in != nullptr && GetFileType(in) == FILE_TYPE_PIPE;
+    if (!pipe) return false;
+    char buf[4096];
+    DWORD got = 0, waiting = 0;
+    if (!PeekNamedPipe(in, buf, sizeof buf, &got, &waiting, nullptr) || got == 0) return false;
+    const std::string text = withoutMark(std::string(buf, got));
+    for (size_t from = 0, nl; (nl = text.find('\n', from)) != std::string::npos; from = nl + 1)
+        if (trim(text.substr(from, nl - from)) == "interrupt") return true;
+#endif
+    return false;
 }
 
 bool allDigits(const std::string &s) {
@@ -127,6 +166,7 @@ private:
     uint32_t lastEntry_ = 0;      // the function the last stop was in: a stop elsewhere names its function
     Position entryPos_;           // the position of the last function entered: its own line, which a step passes
     bool resumed_ = false;        // an interrupt's routine has just returned: the packet it lands on was tracked before
+    uint32_t polled_ = 0;         // the packets run since stdin was last looked at for Break All's "interrupt" (1.15)
 
     // abort, and the run-time's own abort that its terminate calls (RTS6x's rts6x::Termination::abort): SIGABRT there,
     // once a run - abort goes on to the run-time's, which is not a second stop
@@ -155,6 +195,7 @@ private:
     void line(const std::string &s) { std::fputs(s.c_str(), stdout); std::fputc('\n', stdout); }
 
     void cmdBreak(const std::string &arg);
+    uint32_t pastPrologue(uint32_t addr) const;
     void cmdDelete(const std::string &arg);
     void cmdPrint(const std::string &arg, bool typeOnly);
     void cmdSet(const std::string &arg);
@@ -338,6 +379,7 @@ static std::string signalMeaning(const std::string &signal) {
     if (signal == "SIGABRT") return "Aborted";
     if (signal == "SIGBUS") return "Bus error";
     if (signal == "SIGFPE") return "Arithmetic exception";
+    if (signal == "SIGINT") return "Interrupt";
     return "Unknown signal";
 }
 
@@ -452,6 +494,8 @@ void Session::go(Mode mode) {
                 stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
                 return;
             }
+            // Break All (1.15): here, where the packet is tracked and a breakpoint would have stopped
+            if ((++polled_ & 0xffffu) == 0 && interruptWaiting()) { signalStop("SIGINT", ""); return; }
         }
         // an interrupt taken since this command began is run through: only a breakpoint stops in it. A continue
         // stops at none of what follows, and is not made to work the place and the level out at every packet.
@@ -480,6 +524,27 @@ void Session::go(Mode mode) {
     }
 }
 
+// A line breakpoint whose first row is a function's entry (1.14, the full-scale audit's D6): there the prologue
+// has not run - A15 is still the caller's and the parameters are not yet stored, so `this` and the parameters
+// read as garbage. A function written on one line has a second row on that line where its body starts, after the
+// parameters are stored (c90, cpp11 and cl6x alike write the body's first statement there); the breakpoint goes
+// on that row, as gdb's goes after the prologue. Only for a function with a frame - a parameter or a local of
+// its own - whose entry row is then the function's line; and only the very next row, on the same line, inside the
+// function: a line that holds the entry alone keeps it.
+uint32_t Session::pastPrologue(uint32_t addr) const {
+    if (!m_.isFunctionEntry(addr)) return addr;
+    const std::vector<Variable> *vs = m_.variablesAt(addr);
+    bool frame = false;
+    if (vs != nullptr) for (const Variable &v : *vs) if (!v.global) frame = true;
+    if (!frame) return addr;
+    uint32_t next = 0, entry = 0, nextEntry = 0;
+    std::string fn, nextFn;
+    Position at, there;
+    if (!m_.nextRow(addr, next) || !m_.positionAt(addr, at) || !at.known() || !m_.positionAt(next, there) || there != at) return addr;
+    if (!m_.functionAt(addr, fn, entry) || !m_.functionAt(next, nextFn, nextEntry) || nextEntry != entry) return addr;
+    return next;
+}
+
 // break FILE:LINE, break LINE (the file the program counter is in), break FUNCTION. FILE is a name alone or
 // a path (a drive's colon is no line's: the last colon is taken).
 void Session::cmdBreak(const std::string &arg) {
@@ -501,6 +566,7 @@ void Session::cmdBreak(const std::string &arg) {
             line("No line " + tail + " in file \"" + file + "\".");
             return;
         }
+        b.addr = pastPrologue(b.addr);
         b.file = file; b.line = used;
     } else {
         if (!m_.addressOfFunction(a, b.addr)) { line("Function \"" + a + "\" not defined."); return; }
@@ -593,6 +659,16 @@ bool Session::product(const char *&p, double &v, bool &real, std::string &bad) {
     }
 }
 
+// The end of a name from p: letters, digits and '_', and C++'s qualified names (1.14) - geo::depth, Shape::made.
+static const char *nameEnd(const char *p) {
+    auto word = [](char c) { return c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    for (;;) {
+        while (word(*p)) p++;
+        if (p[0] == ':' && p[1] == ':' && (p[2] == '_' || (p[2] >= 'A' && p[2] <= 'Z') || (p[2] >= 'a' && p[2] <= 'z'))) { p += 2; continue; }
+        return p;
+    }
+}
+
 bool Session::unary(const char *&p, double &v, bool &real, std::string &bad) {
     char c = *skipSpace(p);
     if (c == '-') { p++; if (!unary(p, v, real, bad)) return false; v = -v; return true; }
@@ -613,7 +689,7 @@ bool Session::unary(const char *&p, double &v, bool &real, std::string &bad) {
     if (c == '$' || c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
         const char *s = p;
         if (*p == '$') p++;
-        while (*p == '_' || (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9')) p++;
+        p = nameEnd(p);
         std::string name(s, p);
         if (const Variable *var = variableNamed(name)) {
             std::string shown = valueOf(*var);
@@ -804,12 +880,15 @@ bool Session::inScope(const Variable &v) const {
 }
 
 const Variable *Session::variableNamed(const std::string &name) const {
-    const std::vector<Variable> *vs = frameVariables();
-    if (vs == nullptr) return nullptr;
     // of the ones in scope, the last of that name: a block's own variable is declared after the one it hides
     const Variable *found = nullptr;
-    for (const Variable &v : *vs) if (v.name == name && inScope(v)) found = &v;
-    return found;
+    if (const std::vector<Variable> *vs = frameVariables())
+        for (const Variable &v : *vs) if (v.name == name && inScope(v)) found = &v;
+    if (found != nullptr) return found;
+    // then the program's own objects (1.14), which a local of the name hides, as in C
+    if (const std::vector<Variable> *gs = m_.globals())
+        for (const Variable &v : *gs) if (v.name == name) return &v;
+    return nullptr;
 }
 
 // A frame variable is at the frame's A15 plus its offset. An outer frame's A15 is the one its code had when
@@ -926,7 +1005,7 @@ bool Session::lvalueOf(const std::string &expr, std::string &type, uint32_t &add
     while (*skipSpace(p) == '*') { p++; derefs++; }
     skipSpace(p);
     const char *s = p;
-    while (*p == '_' || (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9')) p++;
+    p = nameEnd(p);
     const Variable *var = variableNamed(std::string(s, p));
     if (var == nullptr || !addressOf(*var, addr)) return false;
     type = var->type;
@@ -1093,7 +1172,9 @@ int Session::run() {
     haveAbort_ = m_.addressOfFunction("abort", abortAt_) && m_.isFunctionEntry(abortAt_);
     haveRtsAbort_ = m_.addressOfFunction("_ZN5rts6x11Termination5abortEv", rtsAbortAt_) && m_.isFunctionEntry(rtsAbortAt_);
     std::string input;
+    bool first = true;
     while (std::getline(std::cin, input)) {
+        if (first) { input = withoutMark(input); first = false; }
         std::string c = trim(input);
         if (c.empty()) { std::fflush(stdout); continue; }
         size_t sp = c.find_first_of(" \t");
@@ -1133,6 +1214,7 @@ int Session::run() {
             else if (level() <= 1) line("\"finish\" not meaningful in the outermost frame.");
             else { line("Run till exit from #0  " + place(m_.pc(), false)); go(Finish); }
         }
+        else if (verb == "interrupt") { }        // Break All's line, read after the stop it made, or while stopped (1.15)
         else if (verb == "backtrace" || verb == "bt" || verb == "where") cmdBacktrace(arg);
         else if (verb == "frame" || verb == "f") cmdFrame(arg);
         else if (verb == "print" || verb == "p") cmdPrint(arg, false);
@@ -1219,8 +1301,11 @@ void readTags(const std::string &text, std::map<std::string, std::vector<Variabl
 //   .dwtag DW_TAG_structure_type, DW_AT_name("struct pt"), DW_AT_byte_size(8)
 //   .dwtag DW_TAG_member, DW_AT_name("x"), DW_AT_type("int"), DW_AT_data_member_location(0)
 //   .dwtag DW_TAG_array_type, DW_AT_name("real[][]"), DW_AT_type("real[]"), DW_AT_GRIDE_runtime_array, DW_AT_byte_size(4)
+// And the program's own objects (1.14), after the functions, outside any subprogram:
+//   .dwtag DW_TAG_variable, DW_AT_name("geo::depth"), DW_AT_type("int"), DW_AT_location[DW_OP_addr _ZN3geo5depthE]
+// A symbol in TI's escape for a register's name, ||a4||, is that name.
 void readTags(const std::string &text, std::map<std::string, std::vector<Variable> > &byLabel,
-              std::map<std::string, TypeInfo> &types) {
+              std::map<std::string, TypeInfo> &types, std::vector<Variable> *globals) {
     std::string label;
     TypeInfo *open = nullptr;   // the struct or union whose members follow
     // the lexical blocks open inside the function, innermost last: a variable belongs to the innermost
@@ -1273,7 +1358,8 @@ void readTags(const std::string &text, std::map<std::string, std::vector<Variabl
             continue;
         }
         bool param = line.find("DW_TAG_formal_parameter") != std::string::npos;
-        if (label.empty() || (!param && line.find("DW_TAG_variable") == std::string::npos)) continue;
+        if (!param && line.find("DW_TAG_variable") == std::string::npos) continue;
+        if (label.empty() && (param || globals == nullptr)) continue;
         Variable v;
         v.name = attribute(line, "DW_AT_name(");
         v.type = attribute(line, "DW_AT_type(");
@@ -1294,9 +1380,15 @@ void readTags(const std::string &text, std::map<std::string, std::vector<Variabl
             std::string s = trim(where.substr(addr + 10));
             size_t stop = s.find_first_of(", \t");
             v.symbol = stop == std::string::npos ? s : s.substr(0, stop);
+            if (v.symbol.size() > 4 && v.symbol.compare(0, 2, "||") == 0 && v.symbol.compare(v.symbol.size() - 2, 2, "||") == 0)
+                v.symbol = v.symbol.substr(2, v.symbol.size() - 4);
             v.global = !v.symbol.empty();
             if (!v.global) continue;
         } else continue;
+        if (label.empty()) {                       // a global: at its symbol, or not at all
+            if (v.global) globals->push_back(v);
+            continue;
+        }
         if (!blocks.empty()) { v.blockLow = blocks.back().first; v.blockHigh = blocks.back().second; }
         byLabel[label].push_back(v);
     }

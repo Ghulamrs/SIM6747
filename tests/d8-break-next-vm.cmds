@@ -1,0 +1,14 @@
+# source: d8-break
+# machine: vm6747
+# seconds: 40
+break main.c:24
+run
+next
+# wait 2500
+interrupt
+backtrace
+set var stop = 1
+finish
+next
+info locals
+continue

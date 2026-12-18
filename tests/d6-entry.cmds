@@ -1,0 +1,11 @@
+# source: d6-entry
+break main.cpp:47
+run
+step
+info args
+break main.cpp:11
+continue
+info args
+print *this
+delete
+continue
