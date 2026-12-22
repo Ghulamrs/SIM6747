@@ -17,6 +17,7 @@
     + <regex>    such a line must be said, after the line the previous '+' matched
     = <regex>    such a line must be said, anywhere
     - <regex>    no line may match
+    ! <regex>    exactly one line of what it said on standard error matches (sim6747 1.16's warnings, said once)
   A session that has not ended in its limit is stopped and fails - the fault of 1.10 this was written for was a
   program that never ended.
 
@@ -75,7 +76,30 @@
                  1.14 never looked at its input while the program ran: the session ran out of time.
     d8-break-stray  an `interrupt` while the program is stopped - before run, at a breakpoint - does nothing: the
                  nexts and the continue after it run on, with no SIGINT (the loop bounded by a replace: line).
-    <name>-vm    the same sessions on vm6747 1.8 (1.9 for d6, d10 and d11, 1.10 for d8), the shell's other machine.
+    d15-target, d15-timer, d15-stack  sim6747 1.16 and vm6747 1.11 (debug finding 15, WP3.1): sources\d15-target
+                 writes UART2's THR three times - said once on standard error, "UART2 (0x01d0d000) is not modelled";
+                 info registers lists CSR, IER, IFR, ISTP, IRP, NRP, AMR and TSC after pc, $IER is a value, $CSR
+                 cannot be set; x/4xw, x/4dw, x/2dh, x/8xb, x/4uw, x/s, x/3c, x/2ow, x/1tw and x/2dg print as gdb's
+                 (1.15 printed bytes for all of them). In the timer example x/1dw 0x01C20010 reads TIM12 counting,
+                 0, 29, 64 (1.15 read plain memory: 0 always). sources\d15-stack recurses without end: with .stack
+                 at the bottom of the SDRAM (toolchain.json's ti-link.cmd) it stops with SIGSEGV, "stack overflow
+                 below RAM", where before the stack ran on down into the sections under it.
+    d16-shell, d16-finish  sim6747 1.16 and vm6747 1.11 (debug finding 16, WP3.1): sources\d16-shell's functions
+                 named as c++filt names them - bump(int&), twice(int), Rect::area() const, rts6x::Startup::run()
+                 (1.15: _Z4bumpRi ...); the reference r shown as the int it refers to, whatis r "int &"; v and s,
+                 cpp11's std::vector<int> and std::string, as {3, 8, 5} and "hello", v[1] and s[1] elements; a next
+                 or finish out of main says "main returned 7" and the program runs to its end (1.15 stopped in
+                 Startup.cpp, the run-time's source). The sessions written before 1.16 name C++ functions so too.
+    d17-expr, d17-cond  sim6747 1.17 and vm6747 1.12 (debug finding 17, WP3.3): sources\d17-expr's Watch
+                 expressions by common\debug\Expr.cpp - alice.balance + 1 is 101.5, a == 25 is 1,
+                 sizeof(struct account) 32, (char)x 65 'A', with whatis's types, members through a pointer, the
+                 logic, casts and gdb's words for what cannot be evaluated (1.16: "There is no member named that",
+                 No symbol "sizeof"). `break main.c:22 if i == 7` stops once, with i 7 and total 21, and the
+                 program ends (1.16: Function "main.c:22 if i == 7" not defined, and the program ran to its end);
+                 info breakpoints says "stop only if"; a condition that does not parse sets nothing; condition 1
+                 i == 8 changes it, condition 1 takes it away.
+    <name>-vm    the same sessions on vm6747 1.8 (1.9 for d6, d10 and d11, 1.10 for d8, 1.11 for d15 and d16, 1.12
+                 for d17), the shell's other machine.
   A line `# wait <ms>` among the commands makes the session's input a pipe instead of a file: the commands go down
   it one by one, and that line is a pause before the next, so that one comes while the program runs.
 
@@ -103,7 +127,7 @@ function Tool([string]$tool, [string[]]$a) {
 }
 
 # what was said against <name>.check: '' when it holds, else the first pattern that does not
-function Check([string[]]$said, [string]$file) {
+function Check([string[]]$said, [string]$file, [string[]]$err) {
     $at = 0
     foreach ($p in (Get-Content $file)) {
         if ($p -match '^\+\s(.*)$') {
@@ -117,6 +141,10 @@ function Check([string[]]$said, [string]$file) {
             $re = $Matches[1]
             $hit = @($said | Where-Object { $_ -match $re } | Select-Object -First 1)
             if ($hit.Count) { return "said, and must not be: $($hit[0])" }
+        } elseif ($p -match '^!\s(.*)$') {
+            $re = $Matches[1]
+            $n = @($err | Where-Object { $_ -match $re }).Count
+            if ($n -ne 1) { return "said $n times on standard error, not once: $re" }
         }
     }
     return ''
@@ -153,10 +181,10 @@ foreach ($cmds in @(Get-ChildItem $here -Filter *.cmds | Sort-Object Name | Wher
             if (-not $text.Contains($r[1])) { throw "replace: '$($r[1])' is not in $($r[0])" }
             [IO.File]::WriteAllText($f, $text.Replace($r[1], $r[2]))
         }
-        @('--rom_model', '--stack_size=0x100000', '--heap_size=0x1000000', '--args=0x1000', 'MEMORY', '{', '    RAM : origin = 0xC0000000, length = 0x04000000', '}',
-          'SECTIONS', '{', '    .text        > RAM', '    .const       > RAM', '    .data        > RAM', '    .bss         > RAM',
+        @('--rom_model', '--stack_size=0x100000', '--heap_size=0x1000000', '--args=0x1000', 'MEMORY', '{', '    STACK : origin = 0xC0000000, length = 0x01000000', '    RAM   : origin = 0xC1000000, length = 0x03000000', '}',
+          'SECTIONS', '{', '    .stack       > STACK', '    .text        > RAM', '    .const       > RAM', '    .data        > RAM', '    .bss         > RAM',
           '    .far         > RAM', '    .fardata     > RAM', '    .neardata    > RAM', '    .rodata      > RAM', '    .cinit       > RAM',
-          '    .init_array  > RAM', '    .switch      > RAM', '    .cio         > RAM', '    .stack       > RAM', '    .sysmem      > RAM',
+          '    .init_array  > RAM', '    .switch      > RAM', '    .cio         > RAM', '    .sysmem      > RAM',
           '    .args        > RAM', '    .vm6747.eh   > RAM', '    .c6xabi.exidx > RAM', '    .c6xabi.extab > RAM', '    vectors      > RAM', '}') |
             Set-Content -Encoding ASCII (Join-Path $dir 'ti-link.cmd')
         # built in the folder, by bare names: the debugger then names the source as the session's `break main.c:53` does
@@ -229,7 +257,8 @@ foreach ($cmds in @(Get-ChildItem $here -Filter *.cmds | Sort-Object Name | Wher
         if (-not $ended) {
             $wrong = "NOT ENDED in $limit s - stopped; it had said:`n" + ((($said -split "`n") | Select-Object -Last 6 | ForEach-Object { "    $_" }) -join "`n")
         } elseif (Test-Path $checkFile) {
-            $wrong = Check ($said -split "`n") $checkFile
+            $errText = if (Test-Path (Join-Path $dir 'session.err')) { [IO.File]::ReadAllText((Join-Path $dir 'session.err')) } else { '' }
+            $wrong = Check ($said -split "`n") $checkFile ($errText.Replace("`r`n", "`n") -split "`n")
             if ($wrong) { $wrong = "not as $name.check asks - $wrong" }
         } else {
             $want = ([IO.File]::ReadAllText([IO.Path]::ChangeExtension($cmds.FullName, '.expected'))).Replace("`r`n", "`n")

@@ -171,7 +171,7 @@ helper () at main.c:40
 42	}
 #0  helper () at main.c:42
 #1  0x........ in main () at main.c:69
-#2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 (More stack frames follow...)
 main () at main.c:69
 69	        sum += helper(seen);

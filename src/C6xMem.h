@@ -3,7 +3,9 @@
 // The C6747's address space as a program sees it (SPRS377 table 2-4, the memory map; C6747.cmd's MEMORY):
 // the DSP's L2 ROM and RAM, L1P and L1D at their local addresses with their global aliases at 0x11xxxxxx,
 // EMIFA's SDRAM and asynchronous chip selects, the shared RAM and EMIFB's SDRAM, and the configuration
-// space of the megamodule and the peripherals, kept as plain memory. Storage is allocated a page at a time,
+// space of the megamodule and the peripherals, kept as plain memory - but for Timer0 and the interrupt controller
+// (Devices.h), and since 1.16 a program's first load or store in any other block of registers is said on stderr, by
+// the block's name (Cpu6x::touchDevice). Storage is allocated a page at a time,
 // as it is first written; what was never written reads as zero. An access anywhere else is a bus error.
 
 #include <cstdint>
@@ -39,6 +41,12 @@ public:
     static const std::vector<Region> &regions();
     static bool useMap(const std::string &name);     // false: no such map
     static const char *mapName();                      // "C6747" or "CORE6x", for messages
+
+    // The configuration space (1.16): the megamodule's and the peripherals' registers, EMIFA's and EMIFB's control.
+    static bool configuration(uint32_t addr);
+    // The block of registers addr is in, by the names of the data sheet's memory map (SPRS377 table 2-4, the bases of
+    // TI's soc_C6747.h) - "UART2", "Timer64P1", "the cache controller" - with its base; null in a gap between blocks.
+    static const char *peripheralAt(uint32_t addr, uint32_t &base);
 
 private:
     static const unsigned kPageBits = 16;

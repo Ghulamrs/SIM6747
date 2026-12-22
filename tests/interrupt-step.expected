@@ -7,13 +7,13 @@ Breakpoint 1, timer_isr () at main.c:32
 #0  timer_isr () at main.c:32
 #1  <interrupt>
 #2  0x........ in main () at main.c:53
-#3  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 #4  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
 Run till exit from #0  timer_isr () at main.c:32
 0x........ in main () at main.c:53
 53	    while (seen < TICKS)
 #0  main () at main.c:53
-#1  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#1  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 #2  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
 54	        if (ticks != seen) {
 55	            seen++;

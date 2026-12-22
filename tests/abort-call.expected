@@ -7,7 +7,7 @@ Program received signal SIGABRT, Aborted: abort() was called.
 #0  abort () at <repo>\toolchain\TI\RTS6x\src\exit\abort.cpp:5
 #1  0x........ in checked () at main.c:10
 #2  0x........ in main () at main.c:19
-#3  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 #4  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
 v = -1
 #2  0x........ in main () at main.c:19

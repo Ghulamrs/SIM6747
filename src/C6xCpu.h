@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -49,6 +50,12 @@ public:
     uint32_t landedCtrl(int c) const;
     // Stores in flight reach memory now, without a cycle passing: what a debugger halted at a breakpoint sees.
     void flushStores();
+    // A word of Timer0 or the interrupt controller as a load would read it, the device left as it was (1.16): a debugger's x.
+    uint32_t peekDevice(uint32_t addr) const { return dev_.peek(addr); }
+    // The image's .stack (1.16): a load or a store just under its bottom, where the C6747 has no memory, is said as the
+    // stack overflowing - GRIDE's ti-link.cmd puts the stack at the bottom of the SDRAM for that.
+    bool haveStack = false;
+    uint32_t stackLow = 0, stackSize = 0;
     void watchHit(uint32_t addr, unsigned size, bool store, uint64_t value);
     bool stopped() const { return stopped_; }
     const std::string &stopReason() const { return why_; }
@@ -127,6 +134,8 @@ private:
     // ---- interrupts (SPRUFE8 chapter 5) and the devices that raise them (Devices.h), as the assembly machine has
     // them: Timer64P0 and the interrupt controller, clocked a cycle at a time once a program has touched them
     ::C6747Devices dev_;
+    std::set<uint32_t> saidDevices_;     // the blocks (or registers) touchDevice has said, each once (1.16)
+    void touchDevice(uint32_t addr, unsigned size, bool store);
     bool idle_ = false;                  // IDLE: no packet issues until an interrupt is taken
     uint64_t interrupts_ = 0, interruptReturns_ = 0;
     bool interruptDue() const;

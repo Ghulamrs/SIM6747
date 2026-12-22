@@ -186,8 +186,14 @@ void Cpu6x::execute(const Exec &x) {
         const bool aligned = !(op.flags & K_UNALIGNED);
         if (aligned) a &= ~uint32_t(m.size - 1);
         if (!mem_.mapped(a) || !mem_.mapped(a + m.size - 1)) {
-            char b[96];
-            std::snprintf(b, sizeof b, "a %u-byte %s at 0x%08x, where the C6747 has no memory", m.size, store ? "store" : "load", a);
+            char b[192];
+            // 1.16 (the full-scale audit's D15): just under the stack's bottom - which GRIDE's ti-link.cmd puts at the
+            // bottom of the SDRAM, so that an overflow runs off the memory here instead of down through the heap
+            if (haveStack && a < stackLow && stackLow - a <= 0x01000000u)
+                std::snprintf(b, sizeof b, "stack overflow below RAM: a %u-byte %s at 0x%08x, %u bytes under the stack's bottom "
+                              "(0x%08x; the stack is 0x%x bytes, --stack_size), where the C6747 has no memory",
+                              m.size, store ? "store" : "load", a, stackLow - a, stackLow, stackSize);
+            else std::snprintf(b, sizeof b, "a %u-byte %s at 0x%08x, where the C6747 has no memory", m.size, store ? "store" : "load", a);
             fault(b, &in, SigSegv);
             return;
         }

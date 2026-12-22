@@ -18,6 +18,8 @@ namespace c6x {
 struct Section {
     std::string name;
     uint32_t addr = 0;
+    bool apart = false;            // loaded apart from where it runs (the command file's load = , run = ):
+    uint32_t load = 0;             //   then its bytes are loaded here, and the program copies them to addr
     std::vector<uint8_t> bytes;    // empty for an uninitialised one (.bss, .stack, .sysmem)
     uint32_t size = 0;             // in bytes, initialised or not
     bool code = false;

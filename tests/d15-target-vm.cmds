@@ -1,0 +1,30 @@
+# source: d15-target
+# machine: vm6747
+break main.c:15
+run
+info registers
+info registers CSR IER $TSC pc A4
+print $IER
+print $AMR
+whatis $TSC
+set var $CSR = 0
+x/4xw table
+x/4dw &table
+x/2dh table
+x/8xb table
+x/4uw table
+x/s greeting
+x/3c greeting
+x/2ow table
+x/1tw table
+x/2dg table
+x/4xq table
+next
+next
+next
+next
+next
+next
+next
+delete
+continue

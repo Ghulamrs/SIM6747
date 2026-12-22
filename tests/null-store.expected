@@ -6,7 +6,7 @@ Program received signal SIGSEGV, Segmentation fault: a 4-byte store at 0x.......
 8	    *p = v;
 #0  put () at main.c:8
 #1  0x........ in main () at main.c:17
-#2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 #3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
 p = (int *) 0x0
 v = 7

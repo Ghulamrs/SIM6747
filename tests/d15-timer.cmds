@@ -1,0 +1,13 @@
+# project: c6747-timer
+break main.c:53
+run
+x/1dw 0x01C20010
+next
+x/1dw 0x01C20010
+next
+x/1dw 0x01C20010
+x/1dw 0x01C20010
+info registers IER
+print $IER
+delete
+continue

@@ -2,10 +2,10 @@ Starting program: main.s
 an exception nothing catches
 
 Program received signal SIGABRT, Aborted: std::terminate was called: an exception was not caught.
-#1  0x........ in _ZL5parsei () at main.cpp:9
+#1  0x........ in parse(int) () at main.cpp:9
 9	        throw v;
 #0  0x........ in __cxa_throw ()
-#1  0x........ in _ZL5parsei () at main.cpp:9
+#1  0x........ in parse(int) () at main.cpp:9
 #2  0x........ in main () at main.cpp:17
 v = -1
 #2  0x........ in main () at main.cpp:17

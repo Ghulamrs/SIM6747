@@ -1,0 +1,7 @@
+# source: d17-expr
+# machine: vm6747
+break main.c:22 if i == 7
+run
+print i
+print total
+continue

@@ -188,11 +188,18 @@ int runMain(int argc, char **argv) {
             std::fprintf(stderr, "sim6747: section %s at 0x%08x (%u bytes) is not in the %s's memory\n", s.name.c_str(), s.addr, s.size, Memory::mapName());
             return 1;
         }
-        mem.writeBytes(s.addr, s.bytes.data(), s.bytes.size());
+        if (s.apart && !s.bytes.empty() && !(mem.mapped(s.load) && mem.mapped(s.load + s.size - 1))) {
+            std::fprintf(stderr, "sim6747: section %s is loaded at 0x%08x (%u bytes), which is not in the %s's memory\n", s.name.c_str(), s.load, s.size, Memory::mapName());
+            return 1;
+        }
+        mem.writeBytes(s.apart ? s.load : s.addr, s.bytes.data(), s.bytes.size());
     }
     if (!placeArguments(img, mem, path, progArgs, why)) { std::fprintf(stderr, "sim6747: %s\n", why.c_str()); std::fflush(stderr); }
     Cpu6x cpu(mem);
     cpu.whereFn = whereIn;
+    // the stack's bottom (1.16): a fault just under it is said as the stack overflowing
+    for (const Section &s : img.sections)
+        if (s.name == ".stack" && s.size != 0) { cpu.haveStack = true; cpu.stackLow = s.addr; cpu.stackSize = s.size; }
     // --watch NAME[:BYTES]: a symbol of the image, four bytes of it unless it says how many.
     for (const std::string &spec : watchNames) {
         Cpu6x::Watch w;

@@ -14,14 +14,26 @@ class C6xMachine : public ImageMachine {
 public:
     C6xMachine(Cpu6x &cpu, const Image &img, const std::string &path, const DebugEnds &ends)
         : ImageMachine(img, path), cpu_(cpu), ends_(ends) {}
+    // 1.16 (the full-scale audit's D15): a register of Timer0 or the interrupt controller is read from the device, as
+    // the program would read it - TIM12 counting - without what a read does to it; the rest of memory as it is.
     bool read(uint32_t addr, uint8_t *buf, size_t n) const override {
         cpu_.flushStores();   // a store still in flight is part of what a halted debugger shows
         for (size_t k = 0; k < n; k++) {
             const uint32_t a = addr + static_cast<uint32_t>(k);
             if (!cpu_.memory().mapped(a)) return false;
-            buf[k] = cpu_.memory().read8(a);
+            if (::C6747Devices::owns(a & ~3u)) buf[k] = static_cast<uint8_t>(cpu_.peekDevice(a & ~3u) >> (8 * (a & 3u)));
+            else buf[k] = cpu_.memory().read8(a);
         }
         return true;
+    }
+    bool control(const std::string &name, uint64_t &value) const override {
+        if (name == "TSC") {
+            value = (static_cast<uint64_t>(cpu_.landedCtrl(Cpu6x::CR_TSCH)) << 32) | cpu_.landedCtrl(Cpu6x::CR_TSCL);
+            return true;
+        }
+        for (int c = 0; c < Cpu6x::CR_count; c++)
+            if (name == Cpu6x::ctrlName(c)) { value = cpu_.landedCtrl(c); return true; }
+        return false;
     }
     bool write(uint32_t addr, const uint8_t *buf, size_t n) override {
         cpu_.flushStores();

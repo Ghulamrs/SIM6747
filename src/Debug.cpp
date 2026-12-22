@@ -60,8 +60,39 @@
 //     12	        turns++;
 // Going on from it goes on, as from a breakpoint. The line itself is read later, by the command loop, where it
 // does nothing - as it does when it comes while the program is stopped.
+//
+// The target as a debugger sees it (sim6747 1.16, vm6747 1.11; the full-scale audit's D15 and D16):
+//   - a C++ function is named as c++filt names it (Demangle.h), as gdb shows a function it has no lines for:
+//     "#1  0xc0001234 in twice(int) () at main.cpp:14", "Rect::area() const () at main.cpp:11"; a C name as it is;
+//   - `info registers` lists CSR, IER, IFR, ISTP, IRP, NRP, AMR and TSC (the 64-bit time-stamp counter) after pc,
+//     `info registers NAME ...` those named, and $CSR ... $TSC are values for print, x and arithmetic (read only);
+//   - x/NFU as gdb's: a count, a format (x z d u o t c a f s) and a unit (b h w g), eight bytes or halfwords, four
+//     words, two giant words a line; x/16xb prints as before;
+//   - cpp11's std::vector, std::initializer_list and std::string are shown by what they hold, from the members its
+//     headers give them (items_/size_, first_/count_, heap_/len_/small_), as gride-dbg shows them on Windows:
+//     {3, 8, 5}, "hello" - eight elements at most, then "...", and v[1] is an element; a C++ reference parameter is
+//     shown as the value it refers to, whatis giving its type with &;
+//   - a next, step or finish that returns out of main says "main returned N" and runs the program on to its end (a
+//     breakpoint still stops it): it no longer stops in the run-time's start-up, whose source is the build
+//     machine's.
+//
+// Expressions and conditions (sim6747 1.17, vm6747 1.12; the full-scale audit's D17): print, whatis, x and set var read
+// C's expressions through the one evaluator gride-dbg reads its own with, common\debug\Expr.cpp - arithmetic, the
+// comparisons and the logic (a == 25 was "There is no member named that"), casts to the basic types and to pointers
+// ((char)x, (struct account *)p), sizeof (sizeof(struct account) is 32), members, indexes and *, & - over the selected
+// frame's variables and the program's own objects, $A4 ... $CSR, and memory. A breakpoint may hold a condition:
+//     break main.c:11 if i == 7          condition 1 i > 3          condition 1      (unconditional again)
+// as gdb takes them: the condition's syntax is checked when it is given (an error sets nothing), it is evaluated in the
+// frame the breakpoint stops in each time the program reaches it, and the program stops only where it is true -
+// "info breakpoints" says "\tstop only if i == 7". A condition that cannot be evaluated there stops the program, as
+// gdb stops it: "Error in testing condition for breakpoint 1:" and why, then the stop. Hit counts and data
+// breakpoints are not part of it (the mending plan's section 5).
 
 #include "Debug.h"
+
+#include "Demangle.h"
+
+#include "Expr.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -134,7 +165,18 @@ std::string registerName(int r) {
     return buf;
 }
 
-struct Breakpoint { int id = 0; uint32_t addr = 0; std::string file; int line = 0; std::string function; };
+// The control registers the shell shows (1.16), in the order info registers lists them after pc.
+const char *const kControls[] = { "CSR", "IER", "IFR", "ISTP", "IRP", "NRP", "AMR", "TSC" };
+
+// A control register's name in capitals ($csr is $CSR), or empty when n names none of them.
+std::string controlNamed(const std::string &n) {
+    std::string up;
+    for (char c : n) up += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    for (const char *k : kControls) if (up == k) return up;
+    return std::string();
+}
+
+struct Breakpoint { int id = 0; uint32_t addr = 0; std::string file; int line = 0; std::string function; std::string condition; };
 // A function's frame, or an interrupt's: its return is IRP, irqB3 the B3 the routine is entered with - the
 // interrupted code's, never a return of the routine's - and entryPos the step's entry position to put back.
 struct Frame {
@@ -168,6 +210,10 @@ private:
     bool resumed_ = false;        // an interrupt's routine has just returned: the packet it lands on was tracked before
     uint32_t polled_ = 0;         // the packets run since stdin was last looked at for Break All's "interrupt" (1.15)
 
+    // main's entry, and its frame popped by its return (1.16): a next, step or finish says so and runs on to the end
+    uint32_t mainAt_ = 0;
+    bool haveMain_ = false, mainReturned_ = false, mainSaid_ = false;
+
     // abort, and the run-time's own abort that its terminate calls (RTS6x's rts6x::Termination::abort): SIGABRT there,
     // once a run - abort goes on to the run-time's, which is not a second stop
     uint32_t abortAt_ = 0, rtsAbortAt_ = 0;
@@ -197,19 +243,22 @@ private:
     void cmdBreak(const std::string &arg);
     uint32_t pastPrologue(uint32_t addr) const;
     void cmdDelete(const std::string &arg);
+    void cmdCondition(const std::string &arg);
+    bool stopsAt(const Breakpoint &b);
     void cmdPrint(const std::string &arg, bool typeOnly);
     void cmdSet(const std::string &arg);
     void cmdBacktrace(const std::string &arg);
     void cmdFrame(const std::string &arg);
-    void cmdRegisters();
+    void cmdRegisters(const std::string &arg);
     void cmdInfoBreak();
     void cmdInfoVariables(bool params);
     void cmdExamine(const std::string &verb, const std::string &arg);
-    static const char *skipSpace(const char *&p);
-    bool arithmetic(const char *&p, double &v, bool &real, std::string &bad);
-    bool product(const char *&p, double &v, bool &real, std::string &bad);
-    bool unary(const char *&p, double &v, bool &real, std::string &bad);
     bool evaluate(const std::string &expr, uint32_t &value, bool &isRegister, int &reg);
+    // the program as common\debug\Expr.h asks for it (1.17), and the evaluator's types made from the tags' names
+    class Shell;
+    std::map<std::string, gride::expr::TypeRef> exprTypes_;
+    gride::expr::TypeRef typeOf(const std::string &name);
+    std::string cString(uint32_t addr) const;
     // -g: the selected frame's variables, where one lives, and its value as gdb prints it
     const std::vector<Variable> *frameVariables() const;
     const Variable *variableNamed(const std::string &name) const;
@@ -221,6 +270,119 @@ private:
     uint32_t sizeOfType(const std::string &type) const;
     std::string scalarAt(const TypeInfo &t, uint32_t addr) const;
     uint32_t read32(uint32_t addr) const;
+    // cpp11's containers (1.16): what one at addr holds - its elements' type, where the first is, how many
+    enum class Holds { Nothing, Elements, Text };
+    Holds container(const TypeInfo &t, uint32_t addr, std::string &element, uint32_t &first, uint32_t &count) const;
+    std::string textAt(uint32_t addr, uint32_t count, uint32_t unit) const;
+};
+
+// The program as the evaluator (common\debug\Expr.h) asks for it (1.17): a name is a variable of the selected frame,
+// then one of the program's own objects, then A0-B31 by their bare names (as print took them before); $A4, $pc, $sp,
+// $fp and the control registers for $name; the types the compilers' tags describe, by the names the variables give
+// them; memory as the program sees it, the C6747's sizes (4-byte pointers, long and size_t); cpp11's containers and
+// Shalimar's runtime arrays indexed as their languages index them; an index past a C array's end refused.
+class Session::Shell : public gride::expr::Host {
+public:
+    explicit Shell(Session &s) : s_(s) {}
+
+    gride::expr::Model model() const override {
+        gride::expr::Model m;
+        m.pointerSize = 4; m.longSize = 4; m.longDoubleSize = 8; m.sizeTSize = 4; m.charSigned = true;
+        return m;
+    }
+
+    bool variable(const std::string &name, gride::expr::Value &out) override {
+        if (const Variable *var = s_.variableNamed(name)) {
+            uint32_t at = 0;
+            if (!s_.addressOf(*var, at)) { out.error = "\"" + name + "\" has no place here (<optimized out>)."; return false; }
+            out.lvalue = true; out.address = at; out.type = s_.typeOf(var->type);
+            return true;
+        }
+        const int reg = dbg::registerNamed(name);
+        if (reg >= 0 && reg < 64) return registerValue(reg, out);
+        out.error = "No symbol \"" + name + "\" in current context.";
+        return false;
+    }
+
+    bool registerNamed(const std::string &name, gride::expr::Value &out) override {
+        const int reg = dbg::registerNamed(name);
+        if (reg >= 0 && reg < 64) return registerValue(reg, out);
+        if (reg == 64) { out.type = gride::expr::basicType("unsigned int", model()); out.bits = s_.m_.pc(); return true; }
+        const std::string control = controlNamed(name);
+        uint64_t v = 0;
+        if (control.empty() || !s_.m_.control(control, v)) return false;
+        out.type = gride::expr::basicType(control == "TSC" ? "unsigned long long" : "unsigned int", model());
+        out.bits = v;
+        return true;
+    }
+
+    gride::expr::TypeRef typeNamed(const std::string &name) override {
+        std::string n = trim(name);
+        if (s_.m_.typeNamed(n) == nullptr) {
+            // C's "struct account" for C++'s "account", and the other way round
+            static const char *const tags[] = { "struct ", "class ", "union " };
+            std::string found;
+            for (const char *tag : tags) {
+                if (n.compare(0, std::strlen(tag), tag) == 0 && s_.m_.typeNamed(n.substr(std::strlen(tag))) != nullptr) found = n.substr(std::strlen(tag));
+                else if (s_.m_.typeNamed(tag + n) != nullptr) found = tag + n;
+                if (!found.empty()) break;
+            }
+            if (found.empty()) return nullptr;
+            n = found;
+        }
+        return s_.typeOf(n);
+    }
+
+    bool member(const gride::expr::Type &record, const std::string &name, uint64_t &offset, gride::expr::TypeRef &type) override {
+        const TypeInfo *t = s_.m_.typeNamed(record.hostName);
+        if (t == nullptr) return false;
+        for (const TypeInfo::Member &m : t->members)
+            if (m.name == name) { offset = static_cast<uint64_t>(m.offset); type = s_.typeOf(m.type); return true; }
+        return false;
+    }
+
+    bool read(uint64_t address, void *to, size_t n) override {
+        if (address > 0xffffffffull || address + n > 0x100000000ull) return false;
+        return s_.m_.read(static_cast<uint32_t>(address), static_cast<uint8_t *>(to), n);
+    }
+
+    bool element(const gride::expr::Value &base, int64_t index, gride::expr::Value &out) override {
+        if (!base.lvalue || !base.type || !base.type->hosted) return false;
+        const TypeInfo *t = s_.m_.typeNamed(base.type->hostName);
+        if (t == nullptr) return false;
+        const uint32_t addr = static_cast<uint32_t>(base.address);
+        if (t->kind == TypeInfo::RuntimeArray) {
+            // Shalimar's {count, element size, data}, the variable a pointer to it
+            const uint32_t record = s_.read32(addr);
+            const long count = record == 0 ? 0 : static_cast<long>(static_cast<int32_t>(s_.read32(record)));
+            if (index < 0 || index >= count) { out.error = "Index " + std::to_string(index) + " is out of range: the array has " + std::to_string(count) + " elements."; return false; }
+            out.lvalue = true; out.type = s_.typeOf(t->element);
+            out.address = s_.read32(record + 8) + static_cast<uint32_t>(index) * s_.sizeOfType(t->element);
+            return true;
+        }
+        if (t->kind == TypeInfo::Struct) {
+            // an element of cpp11's vector, initializer_list or string (1.16), as the language indexes them
+            std::string held;
+            uint32_t first = 0, count = 0;
+            if (s_.container(*t, addr, held, first, count) == Holds::Nothing) return false;
+            if (index < 0 || index >= static_cast<int64_t>(count)) { out.error = "Index " + std::to_string(index) + " is out of range: it holds " + std::to_string(count) + "."; return false; }
+            out.lvalue = true; out.type = s_.typeOf(held);
+            out.address = first + static_cast<uint32_t>(index) * s_.sizeOfType(held);
+            return true;
+        }
+        return false;
+    }
+
+    bool checkBounds() const override { return true; }
+
+private:
+    Session &s_;
+
+    bool registerValue(int reg, gride::expr::Value &out) {
+        out.type = gride::expr::basicType("int", model());
+        out.bits = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(s_.m_.reg(reg))));
+        return true;
+    }
 };
 
 const Breakpoint *Session::breakAt(uint32_t pc) const {
@@ -238,7 +400,11 @@ void Session::track(uint32_t pc) {
     if (resumed_) { resumed_ = false; return; }
     for (size_t k = frames_.size(); k-- > 0;) {
         if (frames_[k].interrupt) break;
-        if (!frames_[k].vector && frames_[k].returnPc == pc) { frames_.resize(k); break; }
+        if (!frames_[k].vector && frames_[k].returnPc == pc) {
+            for (size_t j = k; j < frames_.size(); j++) if (haveMain_ && frames_[j].entry == mainAt_) mainReturned_ = true;
+            frames_.resize(k);
+            break;
+        }
     }
     if (m_.isFunctionEntry(pc)) {
         pushFunction(pc);
@@ -333,12 +499,13 @@ static std::string written(std::string fn) {
     return fn;
 }
 
-// "main () at t.c:6", or with the address in front as gdb writes a stop that is not at a line's start.
+// "main () at t.c:6", or with the address in front as gdb writes a stop that is not at a line's start. A C++
+// function by its demangled name (1.16), as gdb names one it has no lines for: "Rect::area() const () at r.cpp:11".
 std::string Session::place(uint32_t pc, bool withAddress) {
     std::string fn, out;
     uint32_t entry = 0;
     if (!m_.functionAt(pc, fn, entry)) fn = "??";
-    fn = written(fn);
+    fn = demangle(written(fn));
     char buf[32];
     if (withAddress) { std::snprintf(buf, sizeof buf, "0x%08x in ", pc); out += buf; }
     out += fn + " ()";
@@ -490,9 +657,18 @@ void Session::go(Mode mode) {
                                       : haveAbort_ && pc == abortAt_ ? "abort() was called" : "the run-time ended the program as abort does");
                 return;
             }
+            // main has returned (1.16): a next, step or finish out of it says so and goes on as a continue - what runs
+            // now is the run-time's, whose source is the build machine's: exit, the atexit handlers, the destructors
+            if (mainReturned_ && !mainSaid_) {
+                mainSaid_ = true;
+                if (mode != Continue) { line("main returned " + std::to_string(static_cast<int32_t>(m_.reg(4)))); mode = Continue; }
+            }
+            // a breakpoint with a condition (1.17) stops only where it is true; elsewhere the move goes on as if it were not there
             if (const Breakpoint *b = breakAt(pc)) {
-                stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
-                return;
+                if (stopsAt(*b)) {
+                    stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
+                    return;
+                }
             }
             // Break All (1.15): here, where the packet is tracked and a breakpoint would have stopped
             if ((++polled_ & 0xffffu) == 0 && interruptWaiting()) { signalStop("SIGINT", ""); return; }
@@ -546,11 +722,33 @@ uint32_t Session::pastPrologue(uint32_t addr) const {
 }
 
 // break FILE:LINE, break LINE (the file the program counter is in), break FUNCTION. FILE is a name alone or
-// a path (a drive's colon is no line's: the last colon is taken).
+// a path (a drive's colon is no line's: the last colon is taken). Any of them may end "if CONDITION" (1.17): the
+// condition's syntax is checked now, and a breakpoint whose condition does not parse is not set, as gdb refuses it.
 void Session::cmdBreak(const std::string &arg) {
     std::string a = trim(arg);
     if (a.empty()) { line("No default breakpoint address now."); return; }
     Breakpoint b;
+    // where the place ends and the condition begins: after FILE:LINE's number (a path may hold " if "), or at the
+    // first " if " after a line number or a function's name
+    {
+        size_t cut = std::string::npos;
+        for (size_t at = a.find(':'); at != std::string::npos && cut == std::string::npos; at = a.find(':', at + 1)) {
+            size_t d = at + 1;
+            while (d < a.size() && a[d] >= '0' && a[d] <= '9') d++;
+            if (d > at + 1 && d + 3 < a.size() && (a[d] == ' ' || a[d] == '\t') && trim(a.substr(d)).compare(0, 3, "if ") == 0) cut = d;
+        }
+        if (cut == std::string::npos) {
+            size_t first = a.find_first_of(" \t");
+            if (first != std::string::npos && a.substr(0, first).find(':') == std::string::npos && trim(a.substr(first)).compare(0, 3, "if ") == 0) cut = first;
+        }
+        if (cut == std::string::npos && (a.compare(0, 3, "if ") == 0)) { line("No default breakpoint address now."); return; }
+        if (cut != std::string::npos) {
+            b.condition = trim(trim(a.substr(cut)).substr(3));
+            a = trim(a.substr(0, cut));
+            const std::string bad = gride::expr::syntaxError(b.condition);
+            if (!bad.empty()) { line(bad); return; }
+        }
+    }
     b.id = nextBreak_;
     size_t colon = a.find_last_of(':');
     std::string file = colon == std::string::npos ? std::string() : a.substr(0, colon);
@@ -604,8 +802,47 @@ void Session::cmdInfoBreak() {
         std::snprintf(buf, sizeof buf, "%-7d breakpoint     keep y   0x%08x in ", b.id, b.addr);
         std::string fn; uint32_t entry = 0;
         if (!m_.functionAt(b.addr, fn, entry)) fn = "??";
-        line(buf + written(fn) + " at " + b.file + ":" + std::to_string(b.line));
+        line(buf + demangle(written(fn)) + " at " + b.file + ":" + std::to_string(b.line));
+        if (!b.condition.empty()) line("\tstop only if " + b.condition);
     }
+}
+
+// condition N [EXPRESSION] (1.17, gdb's): breakpoint N's condition given, changed, or - with none - taken away.
+void Session::cmdCondition(const std::string &arg) {
+    const std::string a = trim(arg);
+    if (a.empty()) { line("Argument required (breakpoint number)."); return; }
+    const size_t sp = a.find_first_of(" \t");
+    const std::string number = a.substr(0, sp);
+    const std::string cond = sp == std::string::npos ? std::string() : trim(a.substr(sp));
+    if (!allDigits(number)) { line("Bad breakpoint argument: '" + a + "'"); return; }
+    for (Breakpoint &b : breaks_) {
+        if (b.id != std::atoi(number.c_str())) continue;
+        if (cond.empty()) {
+            if (!b.condition.empty()) line("Breakpoint " + number + " now unconditional.");
+            b.condition.clear();
+            return;
+        }
+        const std::string bad = gride::expr::syntaxError(cond);
+        if (!bad.empty()) { line(bad); return; }
+        b.condition = cond;
+        return;
+    }
+    line("No breakpoint number " + number + ".");
+}
+
+// Whether the program stops at breakpoint b, reached now: always, for one with no condition; else where its condition,
+// evaluated in the frame the breakpoint is in, is true - or cannot be evaluated, which is said first, as gdb says it.
+bool Session::stopsAt(const Breakpoint &b) {
+    if (b.condition.empty()) return true;
+    frame_ = 0;
+    Shell host(*this);
+    bool yes = false;
+    std::string why;
+    const gride::expr::Value v = gride::expr::evaluate(b.condition, host);
+    if (gride::expr::truth(v, host, yes, why)) return yes;
+    line("Error in testing condition for breakpoint " + std::to_string(b.id) + ":");
+    line(v.ok ? why : v.error);
+    return true;
 }
 
 // A register ($A4, $pc, $sp), a number (decimal or 0x), or nothing this machine knows a name for.
@@ -615,6 +852,12 @@ bool Session::evaluate(const std::string &expr, uint32_t &value, bool &isRegiste
     if (e.empty()) return false;
     if (e[0] == '$') {
         reg = registerNamed(e.substr(1));
+        uint64_t c = 0;
+        // a control register (1.16): its low 32 bits, as register 65 - read, never set
+        if (reg < 0 && !controlNamed(e.substr(1)).empty() && m_.control(controlNamed(e.substr(1)), c)) {
+            isRegister = true; reg = 65; value = static_cast<uint32_t>(c);
+            return true;
+        }
         if (reg < 0) return false;
         isRegister = true;
         value = reg == 64 ? m_.pc() : m_.reg(reg);
@@ -626,86 +869,81 @@ bool Session::evaluate(const std::string &expr, uint32_t &value, bool &isRegiste
     return false;
 }
 
-const char *Session::skipSpace(const char *&p) { while (*p == ' ' || *p == '\t') p++; return p; }
-
-// An expression in gdb's C: sums of products of unary terms - a number, a scalar variable, a register,
-// or one in parentheses. A real anywhere makes the result real; an integer division stays integer.
-bool Session::arithmetic(const char *&p, double &v, bool &real, std::string &bad) {
-    if (!product(p, v, real, bad)) return false;
-    for (;;) {
-        char op = *skipSpace(p);
-        if (op != '+' && op != '-') return true;
-        p++;
-        double r = 0; bool rr = false;
-        if (!product(p, r, rr, bad)) return false;
-        real = real || rr;
-        v = op == '+' ? v + r : v - r;
-    }
-}
-
-bool Session::product(const char *&p, double &v, bool &real, std::string &bad) {
-    if (!unary(p, v, real, bad)) return false;
-    for (;;) {
-        char op = *skipSpace(p);
-        if (op != '*' && op != '/' && op != '%') return true;
-        p++;
-        double r = 0; bool rr = false;
-        if (!unary(p, r, rr, bad)) return false;
-        real = real || rr;
-        if ((op == '/' || op == '%') && r == 0) { bad = "Division by zero"; return false; }
-        if (op == '*') v *= r;
-        else if (op == '/') v = real ? v / r : static_cast<double>(static_cast<long long>(v) / static_cast<long long>(r));
-        else v = static_cast<double>(static_cast<long long>(v) % static_cast<long long>(r));
-    }
-}
-
-// The end of a name from p: letters, digits and '_', and C++'s qualified names (1.14) - geo::depth, Shape::made.
-static const char *nameEnd(const char *p) {
-    auto word = [](char c) { return c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
-    for (;;) {
-        while (word(*p)) p++;
-        if (p[0] == ':' && p[1] == ':' && (p[2] == '_' || (p[2] >= 'A' && p[2] <= 'Z') || (p[2] >= 'a' && p[2] <= 'z'))) { p += 2; continue; }
-        return p;
-    }
-}
-
-bool Session::unary(const char *&p, double &v, bool &real, std::string &bad) {
-    char c = *skipSpace(p);
-    if (c == '-') { p++; if (!unary(p, v, real, bad)) return false; v = -v; return true; }
-    if (c == '(') {
-        p++;
-        if (!arithmetic(p, v, real, bad) || *skipSpace(p) != ')') return false;
-        p++;
-        return true;
-    }
-    if ((c >= '0' && c <= '9') || c == '.') {
-        char *end = nullptr;
-        bool hex = c == '0' && (p[1] == 'x' || p[1] == 'X');
-        if (hex) v = static_cast<double>(std::strtoull(p, &end, 16));
-        else { v = std::strtod(p, &end); real = std::string(p, static_cast<const char *>(end)).find_first_of(".eE") != std::string::npos; }
-        p = end;
-        return true;
-    }
-    if (c == '$' || c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
-        const char *s = p;
-        if (*p == '$') p++;
-        p = nameEnd(p);
-        std::string name(s, p);
-        if (const Variable *var = variableNamed(name)) {
-            std::string shown = valueOf(*var);
-            char *end = nullptr;
-            v = std::strtod(shown.c_str(), &end);
-            if (end == shown.c_str() || *end != '\0') { bad = name; return false; }   // an aggregate or a pointer
-            real = real || shown.find_first_of(".eE") != std::string::npos || var->type.find("double") != std::string::npos ||
-                   var->type.find("float") != std::string::npos || var->type == "real";
-            return true;
+// The evaluator's type for a type the variables and members name (1.17): the tags' description where there is one - a
+// base type by its encoding and size, a pointer, a C array, a struct or union (whose members the evaluator asks by its
+// name), Shalimar's runtime array (which the shell indexes) - else C's basic type of that name, or a pointer to one.
+// Made once a name; one being made when a member names it again (struct node's next) is the one returned.
+gride::expr::TypeRef Session::typeOf(const std::string &name) {
+    using gride::expr::Type;
+    const std::string n = trim(name);
+    std::map<std::string, gride::expr::TypeRef>::const_iterator known = exprTypes_.find(n);
+    if (known != exprTypes_.end()) return known->second;
+    gride::expr::Model model;
+    model.pointerSize = 4; model.longSize = 4; model.longDoubleSize = 8; model.sizeTSize = 4; model.charSigned = true;
+    std::shared_ptr<Type> t = std::make_shared<Type>();
+    t->name = n;
+    exprTypes_[n] = t;
+    std::string plain = n;
+    for (const char *q : { "const ", "volatile " })
+        for (size_t at; (at = plain.find(q)) != std::string::npos;) plain.erase(at, std::strlen(q));
+    plain = trim(plain);
+    std::string key = n;
+    const TypeInfo *ti = m_.typeNamed(n);
+    if (ti == nullptr && plain != n) { ti = m_.typeNamed(plain); key = plain; }
+    if (ti != nullptr) {
+        switch (ti->kind) {
+        case TypeInfo::Base:
+            t->size = static_cast<uint64_t>(ti->size > 0 ? ti->size : 4);
+            if (ti->encoding == "DW_ATE_float") { t->kind = Type::Real; t->isSigned = true; }
+            else if (ti->encoding == "DW_ATE_boolean") t->kind = Type::Bool;
+            else {
+                t->kind = Type::Integer;
+                t->isSigned = ti->encoding == "DW_ATE_signed" || ti->encoding == "DW_ATE_signed_char";
+                t->isChar = ti->encoding.find("char") != std::string::npos && t->size == 1;
+            }
+            break;
+        case TypeInfo::Pointer:
+            t->kind = Type::Pointer; t->size = 4; t->target = typeOf(ti->element);
+            break;
+        case TypeInfo::Array:
+            t->kind = Type::Array; t->target = typeOf(ti->element);
+            t->count = ti->count > 0 ? static_cast<uint64_t>(ti->count) : 0;
+            t->size = t->count * sizeOfType(ti->element);
+            break;
+        case TypeInfo::Struct:
+        case TypeInfo::Union:
+            t->kind = Type::Record; t->size = static_cast<uint64_t>(ti->size > 0 ? ti->size : 0);
+            t->hosted = true; t->hostName = key;
+            break;
+        case TypeInfo::RuntimeArray:
+            t->kind = Type::Other; t->size = 4; t->hosted = true; t->hostName = key;
+            break;
         }
-        int reg = registerNamed(name[0] == '$' ? name.substr(1) : name);
-        if (reg >= 0 && reg < 64) { v = static_cast<int32_t>(m_.reg(reg)); return true; }
-        bad = name;
-        return false;
+        return t;
     }
-    return false;
+    // Shalimar's real is C's double
+    if (gride::expr::TypeRef b = gride::expr::basicType(plain == "real" ? "double" : plain, model)) {
+        *t = *b;
+        t->name = n;
+        return t;
+    }
+    if (!plain.empty() && plain.back() == '*') {
+        t->kind = Type::Pointer; t->size = 4; t->target = typeOf(trim(plain.substr(0, plain.size() - 1)));
+        return t;
+    }
+    t->kind = Type::Other;
+    return t;
+}
+
+// The text a char pointer points to, as gdb shows it after the address: " \"Alice\"" (200 characters at most).
+std::string Session::cString(uint32_t addr) const {
+    std::string s;
+    for (uint32_t k = 0; k < 200; k++) {
+        uint8_t c = 0;
+        if (!m_.read(addr + k, &c, 1) || c == 0) break;
+        s += c >= 32 && c < 127 ? static_cast<char>(c) : '?';
+    }
+    return " \"" + s + "\"";
 }
 
 void Session::cmdPrint(const std::string &arg, bool typeOnly) {
@@ -718,7 +956,7 @@ void Session::cmdPrint(const std::string &arg, bool typeOnly) {
         if (name.size() > 1 && name[0] == '(' && name[name.size() - 1] == ')') name = trim(name.substr(1, name.size() - 2));
         // -g: a variable of the selected frame - print n, print &(n), whatis n
         if (const Variable *var = variableNamed(name)) {
-            if (typeOnly) { line("type = " + var->type + (address ? " *" : "")); return; }
+            if (typeOnly) { line("type = " + var->type + (address ? " *" : var->reference ? " &" : "")); return; }
             values_++;
             if (address) {
                 uint32_t at = 0;
@@ -729,47 +967,41 @@ void Session::cmdPrint(const std::string &arg, bool typeOnly) {
             } else line("$" + std::to_string(values_) + " = " + valueOf(*var));
             return;
         }
-        // a member, an element, what a pointer points to: p.x, primes[2], b.corner[1].y, *name
-        std::string ltype; uint32_t laddr = 0;
-        if (lvalueOf(name, ltype, laddr)) {
-            if (typeOnly) { line("type = " + ltype + (address ? " *" : "")); return; }
-            values_++;
-            char buf[160];
-            if (address) { std::snprintf(buf, sizeof buf, "$%d = (%s *) 0x%x", values_, ltype.c_str(), laddr); line(buf); return; }
-            const TypeInfo *ti = m_.typeNamed(ltype);
-            std::string shown = ti == nullptr ? "<unknown type " + ltype + ">"
-                              : ti->kind == TypeInfo::Pointer ? "(" + ltype + ") " + scalarAt(*ti, laddr) : formatAt(*ti, laddr, 0);
-            line("$" + std::to_string(values_) + " = " + shown);
-            return;
+        // anything else (1.17) is an expression of C's, by common\debug\Expr.cpp: alice.balance + 1, a == 25,
+        // sizeof(struct account), (char)x, p->next->v, primes[2] * 2, *name. An object the tags describe is shown as
+        // they describe it - {x = 1, y = 2}, (struct node *) 0x..., "text" - any other value as gdb prints a number.
+        Shell host(*this);
+        const gride::expr::Value ev = gride::expr::evaluate(e, host);
+        if (!ev.ok) { line(ev.error); return; }
+        if (typeOnly) { line("type = " + ev.type->name); return; }
+        std::string shown;
+        const TypeInfo *ti = ev.lvalue && !ev.held ? m_.typeNamed(ev.type->name) : nullptr;
+        if (ti != nullptr) {
+            const uint32_t at = static_cast<uint32_t>(ev.address);
+            shown = ti->kind == TypeInfo::Pointer ? "(" + ev.type->name + ") " + scalarAt(*ti, at) : formatAt(*ti, at, 0);
+        } else {
+            const gride::expr::Value r = gride::expr::load(ev, host);
+            if (!r.ok) { line(r.error); return; }
+            if (r.lvalue) { line("$" + std::to_string(values_ + 1) + " = {...}"); values_++; return; }
+            shown = gride::expr::text(r);
+            if (r.type->kind == gride::expr::Type::Pointer) {
+                shown = "(" + r.type->name + ") " + shown;
+                const gride::expr::TypeRef to = r.type->target;
+                if (to && to->kind == gride::expr::Type::Integer && to->size == 1 && to->isChar && r.bits != 0) shown += cString(static_cast<uint32_t>(r.bits));
+            }
         }
-        // arithmetic over the frame's scalar variables, registers and numbers: n*2, (sum + i) / 2, -n
-        double number = 0; bool real = false; std::string bad;
-        const char *p = e.c_str();
-        if (arithmetic(p, number, real, bad) && *skipSpace(p) == '\0') {
-            if (typeOnly) { line(real ? "type = double" : "type = int"); return; }
-            values_++;
-            char buf[64];
-            if (real) std::snprintf(buf, sizeof buf, "$%d = %g", values_, number);
-            else std::snprintf(buf, sizeof buf, "$%d = %lld", values_, static_cast<long long>(number));
-            line(buf);
-            return;
-        }
-        if (bad == "Division by zero") line(bad);
-        else {
-            // a variable there is, but the access is not: an index out of range, a member it does not have
-            size_t lead = name.find_first_not_of("* \t");
-            size_t end = lead == std::string::npos ? lead : name.find_first_not_of("_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", lead);
-            const std::string base = lead == std::string::npos ? std::string() : name.substr(lead, end == std::string::npos ? std::string::npos : end - lead);
-            if (!base.empty() && base != name && variableNamed(base) != nullptr)
-                line(name.find('[') != std::string::npos ? "Index out of range in \"" + name + "\"." : "There is no member named that in \"" + name + "\".");
-            else line("No symbol \"" + (bad.empty() ? name : bad) + "\" in current context.");
-        }
+        values_++;
+        line("$" + std::to_string(values_) + " = " + shown);
         return;
     }
-    if (typeOnly) { line(reg == 64 ? "type = void (*)()" : "type = int"); return; }
+    // a control register (1.16) unsigned, TSC all 64 bits
+    const std::string control = reg == 65 ? controlNamed(e.substr(1)) : std::string();
+    if (typeOnly) { line(reg == 64 ? "type = void (*)()" : control == "TSC" ? "type = unsigned long long" : reg == 65 ? "type = unsigned int" : "type = int"); return; }
     values_++;
-    char buf[48];
+    char buf[64];
+    uint64_t c = 0;
     if (reg == 64) std::snprintf(buf, sizeof buf, "$%d = (void (*)()) 0x%x", values_, v);
+    else if (reg == 65 && m_.control(control, c)) std::snprintf(buf, sizeof buf, "$%d = %llu", values_, static_cast<unsigned long long>(c));
     else std::snprintf(buf, sizeof buf, "$%d = %d", values_, static_cast<int>(v));
     line(buf);
 }
@@ -791,34 +1023,38 @@ void Session::cmdSet(const std::string &arg) {
         for (const char *q : { "const ", "volatile " })
             for (size_t at; (at = t.find(q)) != std::string::npos;) t.erase(at, std::strlen(q));
         t = trim(t);
+        // the value an expression (1.17) - p.x = q.x + 1, a[2] = 'A', d = n / 2.0 - converted to the object's type as C
+        // converts it, and its bytes written as the type stores them
+        if (t.empty() || t.find('[') != std::string::npos || t.compare(0, 7, "struct ") == 0 ||
+            t.compare(0, 6, "class ") == 0 || t.compare(0, 6, "union ") == 0) { line("Invalid cast."); return; }
+        Shell host(*this);
+        const gride::expr::Value rv = gride::expr::evaluate(rhs, host);
+        if (!rv.ok) { line(rv.error); return; }
+        const gride::expr::TypeRef to = typeOf(ltype);
+        const gride::expr::Value cv = gride::expr::convert(rv, to, host);
+        if (!cv.ok) { line(cv.error); return; }
         uint8_t b[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-        size_t size = 0;
-        char *end = nullptr;
-        if (t == "double" || t == "long double" || t == "real") {
-            double d = std::strtod(rhs.c_str(), &end); std::memcpy(b, &d, 8); size = 8;
-        } else if (t == "float") {
-            float f = static_cast<float>(std::strtod(rhs.c_str(), &end)); std::memcpy(b, &f, 4); size = 4;
-        } else if (!t.empty() && t.find('[') == std::string::npos && t.compare(0, 7, "struct ") != 0 &&
-                   t.compare(0, 6, "class ") != 0 && t.compare(0, 6, "union ") != 0) {
-            long long n = rhs == "true" ? 1 : rhs == "false" ? 0 : std::strtoll(rhs.c_str(), &end, 0);
-            if (rhs == "true" || rhs == "false") end = const_cast<char *>(rhs.c_str() + rhs.size());
-            size = t.back() == '*' ? 4 : t.find("char") != std::string::npos || t == "bool" || t == "_Bool" ? 1
-                 : t.find("short") != std::string::npos ? 2 : t.find("long long") != std::string::npos ? 8 : 4;
-            for (size_t k = 0; k < size; k++) b[k] = static_cast<uint8_t>(static_cast<unsigned long long>(n) >> (8 * k));
-        }
-        if (size == 0) { line("Invalid cast."); return; }
-        if (end == nullptr || trim(end).size() != 0) { line("No symbol \"" + rhs + "\" in current context."); return; }
+        const size_t size = to->size > 0 && to->size <= 8 ? static_cast<size_t>(to->size) : 4;
+        if (to->kind == gride::expr::Type::Real && size == 4) { const float f = static_cast<float>(cv.real); std::memcpy(b, &f, 4); }
+        else if (to->kind == gride::expr::Type::Real) std::memcpy(b, &cv.real, 8);
+        else for (size_t k = 0; k < size; k++) b[k] = static_cast<uint8_t>(cv.bits >> (8 * k));
         if (!m_.write(laddr, b, size)) line("Cannot access memory at address " + std::to_string(laddr));
         return;
     }
+
     uint32_t v = 0; bool isReg = false; int reg = -1;
+    if (evaluate(lhs, v, isReg, reg) && reg == 65) { line("$" + controlNamed(lhs.substr(1)) + " is read only here: set var sets A0-A31 and B0-B31."); return; }
     if (!evaluate(lhs, v, isReg, reg) || !isReg || reg == 64) {
         line("No symbol \"" + (lhs.empty() || lhs[0] != '$' ? lhs : lhs.substr(1)) + "\" in current context.");
         return;
     }
-    uint32_t value = 0; bool r2 = false; int reg2 = -1;
-    if (!evaluate(rhs, value, r2, reg2)) { line("No symbol \"" + rhs + "\" in current context."); return; }
-    m_.setReg(reg, value);
+    // the value an expression (1.17): $A4 = $A4 + 1, $B5 = sum * 2
+    Shell host(*this);
+    const gride::expr::Value rv = gride::expr::evaluate(rhs, host);
+    int64_t value = 0;
+    if (!rv.ok) { line(rv.error); return; }
+    if (!gride::expr::integer(rv, host, value)) { line("Invalid cast."); return; }
+    m_.setReg(reg, static_cast<uint32_t>(value));
 }
 
 // backtrace [N]: the innermost N frames only, as gdb's, with its line when more follow.
@@ -953,6 +1189,18 @@ std::string Session::scalarAt(const TypeInfo &t, uint32_t addr) const {
 std::string Session::formatAt(const TypeInfo &t, uint32_t addr, int depth) const {
     if (depth > 4) return "{...}";
     if (t.kind == TypeInfo::Base || t.kind == TypeInfo::Pointer) return scalarAt(t, addr);
+    std::string held;
+    uint32_t first = 0, many = 0;
+    const Holds holds = t.kind == TypeInfo::Struct ? container(t, addr, held, first, many) : Holds::Nothing;
+    if (holds != Holds::Nothing) {
+        const TypeInfo *et = m_.typeNamed(held);
+        const uint32_t size = static_cast<uint32_t>(et->size > 0 ? et->size : 4);
+        if (holds == Holds::Text) return textAt(first, many, size);
+        std::string out = "{";
+        for (uint32_t k = 0; k < many && k < 8; k++) out += (k ? ", " : "") + formatAt(*et, first + k * size, depth + 1);
+        if (many > 8) out += ", ...";
+        return out + "}";
+    }
     if (t.kind == TypeInfo::Struct || t.kind == TypeInfo::Union) {
         std::string out = "{";
         for (size_t k = 0; k < t.members.size(); k++) {
@@ -990,6 +1238,63 @@ std::string Session::formatAt(const TypeInfo &t, uint32_t addr, int depth) const
     return out + "}";
 }
 
+// cpp11's containers by the names of its headers - the tags give "class vector<int,class allocator<int>>" - and the
+// members they keep (1.16): vector<T> {items_, size_}, initializer_list<T> {first_, count_}, basic_string<C> {heap_,
+// len_, small_}, the text in small_ while heap_ is null. element: the type of what it holds, which the tags describe.
+Session::Holds Session::container(const TypeInfo &t, uint32_t addr, std::string &element, uint32_t &first, uint32_t &count) const {
+    std::string n = t.name;
+    for (bool again = true; again;) {
+        again = false;
+        for (const char *p : { "const ", "volatile ", "class ", "struct ", "std::" })
+            if (n.compare(0, std::strlen(p), p) == 0) { n.erase(0, std::strlen(p)); again = true; }
+    }
+    auto member = [&t](const char *name, const TypeInfo::Member *&m) {
+        for (const TypeInfo::Member &x : t.members) if (x.name == name) { m = &x; return true; }
+        return false;
+    };
+    auto pointee = [this](const TypeInfo::Member *m, std::string &to) {
+        const TypeInfo *p = m_.typeNamed(m->type);
+        if (p == nullptr || p->kind != TypeInfo::Pointer || m_.typeNamed(p->element) == nullptr) return false;
+        to = p->element;
+        return true;
+    };
+    const TypeInfo::Member *a = nullptr, *b = nullptr, *c = nullptr;
+    if ((n.compare(0, 7, "vector<") == 0 && member("items_", a) && member("size_", b)) ||
+        (n.compare(0, 17, "initializer_list<") == 0 && member("first_", a) && member("count_", b))) {
+        if (!pointee(a, element)) return Holds::Nothing;
+        first = read32(addr + static_cast<uint32_t>(a->offset));
+        count = read32(addr + static_cast<uint32_t>(b->offset));
+        return Holds::Elements;
+    }
+    if (n.compare(0, 13, "basic_string<") == 0 && member("heap_", a) && member("len_", b) && member("small_", c)) {
+        if (!pointee(a, element)) return Holds::Nothing;
+        const uint32_t heap = read32(addr + static_cast<uint32_t>(a->offset));
+        first = heap ? heap : addr + static_cast<uint32_t>(c->offset);
+        count = read32(addr + static_cast<uint32_t>(b->offset));
+        return Holds::Text;
+    }
+    return Holds::Nothing;
+}
+
+// count units of text at addr, one byte each or two or four, quoted as gride-dbg quotes them: \n and \" escaped, any
+// other control character a '.', 256 at most and then "..."
+std::string Session::textAt(uint32_t addr, uint32_t count, uint32_t unit) const {
+    const uint32_t most = count < 256 ? count : 256;
+    std::string s;
+    for (uint32_t k = 0; k < most; k++) {
+        uint8_t b[4] = { 0, 0, 0, 0 };
+        if (!m_.read(addr + k * unit, b, unit > 4 ? 4 : unit)) return "<unreadable>";
+        const uint32_t v = b[0] | (b[1] << 8) | (b[2] << 16) | (static_cast<uint32_t>(b[3]) << 24);
+        if (v == '\n') s += "\\n";
+        else if (v == '"') s += "\\\"";
+        else if (v < 32) s += '.';
+        else if (v < 127) s += static_cast<char>(v);
+        else s += unit == 1 ? static_cast<char>(v) : '?';
+    }
+    if (count > most) s += "...";
+    return "\"" + s + "\"";
+}
+
 uint32_t Session::sizeOfType(const std::string &type) const {
     const TypeInfo *t = m_.typeNamed(type);
     if (t == nullptr) return 4;
@@ -997,68 +1302,15 @@ uint32_t Session::sizeOfType(const std::string &type) const {
     return t->size > 0 ? static_cast<uint32_t>(t->size) : 4;
 }
 
-// An lvalue in C's postfix syntax over the frame's variables: name, name.member, ptr->member, a[i] (i any
-// arithmetic), *ptr, and any chain of them - b.corner[1].y. Its type and address; false for anything else.
+// An lvalue over the frame's variables, the program's objects and memory: name, name.member, ptr->member, a[i] (i any
+// expression), *ptr, *(int *)0x80001000, and any chain of them - b.corner[1].y; by common\debug\Expr.cpp since 1.17.
+// Its type's name, as the tags name it, and its address; false for anything else, and for a register's.
 bool Session::lvalueOf(const std::string &expr, std::string &type, uint32_t &addr) {
-    const char *p = expr.c_str();
-    int derefs = 0;
-    while (*skipSpace(p) == '*') { p++; derefs++; }
-    skipSpace(p);
-    const char *s = p;
-    p = nameEnd(p);
-    const Variable *var = variableNamed(std::string(s, p));
-    if (var == nullptr || !addressOf(*var, addr)) return false;
-    type = var->type;
-    for (;;) {
-        const char c = *skipSpace(p);
-        const TypeInfo *t = m_.typeNamed(type);
-        if (c == '.' || (c == '-' && p[1] == '>')) {
-            if (t == nullptr) return false;
-            if (c == '-') {
-                if (t->kind != TypeInfo::Pointer) return false;
-                addr = read32(addr);
-                t = m_.typeNamed(t->element);
-                if (t == nullptr) return false;
-                p++;
-            }
-            p++;
-            skipSpace(p);
-            const char *m = p;
-            while (*p == '_' || (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9')) p++;
-            const std::string member(m, p);
-            if (t->kind != TypeInfo::Struct && t->kind != TypeInfo::Union) return false;
-            bool found = false;
-            for (const TypeInfo::Member &mb : t->members)
-                if (mb.name == member) { addr += static_cast<uint32_t>(mb.offset); type = mb.type; found = true; break; }
-            if (!found) return false;
-        } else if (c == '[') {
-            if (t == nullptr) return false;
-            p++;
-            double index = 0; bool real = false; std::string bad;
-            if (!arithmetic(p, index, real, bad) || *skipSpace(p) != ']') return false;
-            p++;
-            const long n = static_cast<long>(index);
-            if (t->kind == TypeInfo::Array) {
-                if (n < 0 || n >= t->count) return false;
-                addr += static_cast<uint32_t>(n) * sizeOfType(t->element);
-            } else if (t->kind == TypeInfo::Pointer) {
-                addr = read32(addr) + static_cast<uint32_t>(n) * sizeOfType(t->element);
-            } else if (t->kind == TypeInfo::RuntimeArray) {
-                // Shalimar's {count, element, data}, the variable a pointer to it
-                const uint32_t record = read32(addr);
-                if (record == 0 || n < 0 || n >= static_cast<long>(static_cast<int32_t>(read32(record)))) return false;
-                addr = read32(record + 8) + static_cast<uint32_t>(n) * sizeOfType(t->element);
-            } else return false;
-            type = t->element;
-        } else break;
-    }
-    if (*skipSpace(p) != '\0') return false;
-    for (int k = 0; k < derefs; k++) {
-        const TypeInfo *t = m_.typeNamed(type);
-        if (t == nullptr || t->kind != TypeInfo::Pointer) return false;
-        addr = read32(addr);
-        type = t->element;
-    }
+    Shell host(*this);
+    const gride::expr::Value v = gride::expr::evaluate(expr, host);
+    if (!v.ok || !v.lvalue || v.held || !v.type) return false;
+    type = v.type->name;
+    addr = static_cast<uint32_t>(v.address);
     return true;
 }
 
@@ -1129,12 +1381,34 @@ void Session::cmdInfoVariables(bool params) {
     if (shown.empty()) line(params ? "No arguments." : "No locals.");
 }
 
-// x/NNxb ADDR - NN bytes from ADDR (a number, a register, &variable or a variable's name for its address),
-// eight to a line as gdb prints them: "0xc0013b6c:\t0x00\t0x00 ..."
+// x/NFU ADDR (1.16, gdb's): N units from ADDR (a number, a register, &variable or a variable's name for its address)
+// in format F - x hex (z the same), d signed, u unsigned, o octal, t binary, c a character, a an address, f a real, s
+// a string - of unit U - b bytes, h halfwords, w words, g giant (8-byte) words; eight bytes or halfwords to a line,
+// four words, two giants, as gdb prints them: "0xc0013b6c:\t0x00000003\t0x00000008 ...". The count first, the letters
+// in any order; without a unit, bytes - c bytes, a words, f giants; x ADDR alone is x/1xb. Until 1.16 every x printed
+// bytes in hex, whatever it asked.
 void Session::cmdExamine(const std::string &verb, const std::string &arg) {
     if (!alive_ || !started_) { line("The program has no registers now."); return; }
-    std::string fmt = verb.size() > 2 ? verb.substr(2) : "1xb";
-    long count = std::strtol(fmt.c_str(), nullptr, 10);
+    const std::string spec = verb.size() > 2 ? verb.substr(2) : std::string();
+    size_t at = 0;
+    long count = 1;
+    if (at < spec.size() && spec[at] >= '0' && spec[at] <= '9') {
+        count = std::strtol(spec.c_str(), nullptr, 10);
+        while (at < spec.size() && spec[at] >= '0' && spec[at] <= '9') at++;
+    }
+    char format = 'x';
+    uint32_t unit = 0;
+    for (; at < spec.size(); at++) {
+        const char c = spec[at];
+        if (c == 'b' || c == 'h' || c == 'w' || c == 'g') unit = c == 'b' ? 1 : c == 'h' ? 2 : c == 'w' ? 4 : 8;
+        else if (std::strchr("xzduotcafs", c) != nullptr) format = c;
+        else if (c == 'i') { line("x/i is not supported here: sim6747 --dis FILE lists an image's instructions."); return; }
+        else if (c >= 'a' && c <= 'z') { line(std::string("Undefined output format \"") + c + "\"."); return; }
+        else { line("Invalid number \"" + spec + "\"."); return; }
+    }
+    if (format == 'c') unit = 1;
+    else if (format == 'a') unit = 4;
+    else if (unit == 0) unit = format == 'f' ? 8 : 1;
     if (count <= 0) count = 1;
     if (count > 4096) count = 4096;
     std::string e = trim(arg);
@@ -1143,34 +1417,117 @@ void Session::cmdExamine(const std::string &verb, const std::string &arg) {
     uint32_t addr = 0; bool isReg = false; int reg = -1;
     std::string ltype;
     if (lvalueOf(e, ltype, addr)) { }   // a variable, a member or an element: from where it lives
-    else if (!evaluate(e, addr, isReg, reg)) { line("No symbol \"" + e + "\" in current context."); return; }
-    std::vector<uint8_t> b(static_cast<size_t>(count));
-    if (!m_.read(addr, b.data(), b.size())) {
-        char buf[64]; std::snprintf(buf, sizeof buf, "Cannot access memory at address 0x%x", addr); line(buf); return;
+    else if (!evaluate(e, addr, isReg, reg)) {
+        // an expression's value (1.17): x/4xw p + 1, x/s names[2], x $sp + 8
+        Shell host(*this);
+        const gride::expr::Value v = gride::expr::evaluate(e, host);
+        int64_t where = 0;
+        if (!v.ok) { line(v.error); return; }
+        if (!gride::expr::integer(v, host, where)) { line("Attempt to take address of value not located in memory."); return; }
+        addr = static_cast<uint32_t>(where);
     }
-    for (long k = 0; k < count; k += 8) {
-        char buf[32];
-        std::snprintf(buf, sizeof buf, "0x%08x:", addr + static_cast<uint32_t>(k));
+    char buf[96];
+    if (format == 's') {                       // count strings, one a line
+        for (long k = 0; k < count; k++) {
+            std::string s;
+            uint32_t n = 0;
+            uint8_t c = 0;
+            for (; n < 200 && m_.read(addr + n, &c, 1) && c != 0; n++) s += c == '\n' ? "\\n" : c == '"' ? "\\\"" : c < 32 || c >= 127 ? "." : std::string(1, static_cast<char>(c));
+            if (n == 0 && !m_.read(addr, &c, 1)) { std::snprintf(buf, sizeof buf, "Cannot access memory at address 0x%x", addr); line(buf); return; }
+            std::snprintf(buf, sizeof buf, "0x%08x:\t", addr);
+            line(buf + ("\"" + s + "\"" + (n == 200 ? "..." : "")));
+            addr += n + 1;
+        }
+        return;
+    }
+    std::vector<uint8_t> b(static_cast<size_t>(count) * unit);
+    if (!m_.read(addr, b.data(), b.size())) {
+        std::snprintf(buf, sizeof buf, "Cannot access memory at address 0x%x", addr); line(buf); return;
+    }
+    const long perLine = unit == 8 ? 2 : unit == 4 ? 4 : 8;
+    for (long k = 0; k < count; k += perLine) {
+        std::snprintf(buf, sizeof buf, "0x%08x:", addr + static_cast<uint32_t>(k) * unit);
         std::string out = buf;
-        for (long j = k; j < k + 8 && j < count; j++) { std::snprintf(buf, sizeof buf, "\t0x%02x", b[static_cast<size_t>(j)]); out += buf; }
+        for (long j = k; j < k + perLine && j < count; j++) {
+            uint64_t u = 0;
+            for (uint32_t i = unit; i-- > 0;) u = (u << 8) | b[static_cast<size_t>(j) * unit + i];
+            const int bits = static_cast<int>(8 * unit);
+            const long long s = bits < 64 ? static_cast<long long>(u << (64 - bits)) >> (64 - bits) : static_cast<long long>(u);
+            switch (format) {
+            case 'd': std::snprintf(buf, sizeof buf, "%lld", s); break;
+            case 'u': std::snprintf(buf, sizeof buf, "%llu", static_cast<unsigned long long>(u)); break;
+            case 'o': std::snprintf(buf, sizeof buf, u ? "0%llo" : "0", static_cast<unsigned long long>(u)); break;
+            case 't': {
+                std::string t;
+                for (int i = bits; i-- > 0;) t += (u >> i) & 1 ? '1' : '0';
+                std::snprintf(buf, sizeof buf, "%s", t.c_str());
+                break;
+            }
+            case 'c':
+                if (u >= 32 && u < 127) std::snprintf(buf, sizeof buf, "%lld '%c'", s, static_cast<char>(u));
+                else std::snprintf(buf, sizeof buf, "%lld '\\%03llo'", s, static_cast<unsigned long long>(u));
+                break;
+            case 'a': std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(u)); break;
+            case 'f':
+                if (unit == 8) { double d; std::memcpy(&d, &u, 8); std::snprintf(buf, sizeof buf, "%g", d); }
+                else if (unit == 4) { const uint32_t w = static_cast<uint32_t>(u); float f; std::memcpy(&f, &w, 4); std::snprintf(buf, sizeof buf, "%g", f); }
+                else std::snprintf(buf, sizeof buf, "%lld", s);       // a real of one or two bytes is no real: gdb gives the integer
+                break;
+            default: std::snprintf(buf, sizeof buf, "0x%0*llx", static_cast<int>(2 * unit), static_cast<unsigned long long>(u)); break;
+            }
+            out += "\t";
+            out += buf;
+        }
         line(out);
     }
 }
 
-void Session::cmdRegisters() {
-    for (int r = 0; r < 64; r++) {
+// info registers: A0-A31, B0-B31, pc, then the control registers (1.16) - each "name  0x<hex>  <value>" as gdb lists
+// them; info registers NAME ... those named, in that order.
+void Session::cmdRegisters(const std::string &arg) {
+    auto general = [this](int r) {
         char buf[64];
         std::snprintf(buf, sizeof buf, "%-15s0x%-18x%d", registerName(r).c_str(), m_.reg(r), static_cast<int>(m_.reg(r)));
         line(buf);
+    };
+    auto pc = [this]() {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "%-15s0x%-18x0x%x", "pc", m_.pc(), m_.pc());
+        line(buf);
+    };
+    auto control = [this](const std::string &name) {
+        uint64_t v = 0;
+        if (!m_.control(name, v)) return false;
+        char buf[80];
+        if (name == "TSC") std::snprintf(buf, sizeof buf, "%-15s0x%-18llx%llu", name.c_str(), static_cast<unsigned long long>(v), static_cast<unsigned long long>(v));
+        else std::snprintf(buf, sizeof buf, "%-15s0x%-18x%u", name.c_str(), static_cast<uint32_t>(v), static_cast<uint32_t>(v));
+        line(buf);
+        return true;
+    };
+    if (arg.empty()) {
+        for (int r = 0; r < 64; r++) general(r);
+        pc();
+        for (const char *c : kControls) control(c);
+        return;
     }
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%-15s0x%-18x0x%x", "pc", m_.pc(), m_.pc());
-    line(buf);
+    size_t from = 0;
+    while (from < arg.size()) {
+        size_t end = arg.find_first_of(" \t", from);
+        std::string n = arg.substr(from, end == std::string::npos ? std::string::npos : end - from);
+        from = end == std::string::npos ? arg.size() : arg.find_first_not_of(" \t", end);
+        if (from == std::string::npos) from = arg.size();
+        if (!n.empty() && n[0] == '$') n = n.substr(1);
+        const int r = registerNamed(n);
+        if (r == 64) pc();
+        else if (r >= 0) general(r);
+        else if (controlNamed(n).empty() || !control(controlNamed(n))) { line("Invalid register `" + n + "'"); return; }
+    }
 }
 
 int Session::run() {
     haveAbort_ = m_.addressOfFunction("abort", abortAt_) && m_.isFunctionEntry(abortAt_);
     haveRtsAbort_ = m_.addressOfFunction("_ZN5rts6x11Termination5abortEv", rtsAbortAt_) && m_.isFunctionEntry(rtsAbortAt_);
+    haveMain_ = m_.addressOfFunction("main", mainAt_) && m_.isFunctionEntry(mainAt_);
     std::string input;
     bool first = true;
     while (std::getline(std::cin, input)) {
@@ -1192,6 +1549,7 @@ int Session::run() {
         else if (verb == "set") cmdSet(arg);
         else if (verb == "break" || verb == "b" || verb == "tbreak") cmdBreak(arg);
         else if (verb == "delete" || verb == "d") cmdDelete(arg);
+        else if (verb == "condition") cmdCondition(arg);
         else if (verb == "run" || verb == "r") {
             if (!alive_) line("The program is not being run.");
             else {
@@ -1199,7 +1557,8 @@ int Session::run() {
                 started_ = true;
                 // The entry is a function's first packet: its frame is pushed by the first track().
                 track(m_.pc());
-                if (const Breakpoint *b = breakAt(m_.pc())) stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
+                const Breakpoint *b = breakAt(m_.pc());
+                if (b != nullptr && stopsAt(*b)) stopped(("\nBreakpoint " + std::to_string(b->id) + ", ").c_str(), true);
                 else go(Continue);
             }
         }
@@ -1222,7 +1581,8 @@ int Session::run() {
         else if (verb.compare(0, 2, "x/") == 0 || verb == "x") cmdExamine(verb, arg);
         else if (verb == "info") {
             if (arg == "args" || arg == "locals") cmdInfoVariables(arg == "args");
-            else if (arg == "registers" || arg == "reg") cmdRegisters();
+            else if (arg == "registers" || arg == "reg" || arg.compare(0, 10, "registers ") == 0 || arg.compare(0, 4, "reg ") == 0)
+                cmdRegisters(arg.find(' ') == std::string::npos ? std::string() : trim(arg.substr(arg.find(' ') + 1)));
             else if (arg == "breakpoints" || arg == "break" || arg == "b") cmdInfoBreak();
             else if (arg == "line" || arg == "source") line(place(m_.pc(), false));
             else line("Undefined info command: \"" + arg + "\".  Try \"help info\".");
@@ -1391,6 +1751,25 @@ void readTags(const std::string &text, std::map<std::string, std::vector<Variabl
         }
         if (!blocks.empty()) { v.blockLow = blocks.back().first; v.blockHigh = blocks.back().second; }
         byLabel[label].push_back(v);
+    }
+    // C++ reference parameters (1.16): the tags give one as a pointer to what it refers to; the function's mangled name
+    // says which parameters are references - those other than `this`, in their order. Where the counts differ (a
+    // parameter with no name has no tag) nothing is changed.
+    for (std::map<std::string, std::vector<Variable> >::iterator f = byLabel.begin(); f != byLabel.end(); ++f) {
+        std::vector<bool> refs;
+        if (!referenceParameters(f->first, refs)) continue;
+        std::vector<Variable *> ps;
+        for (Variable &v : f->second) if (v.param && v.name != "this") ps.push_back(&v);
+        if (ps.size() != refs.size()) continue;
+        for (size_t k = 0; k < ps.size(); k++) {
+            if (!refs[k] || ps[k]->deref) continue;
+            std::string t = ps[k]->type;
+            std::map<std::string, TypeInfo>::const_iterator p = types.find(t);
+            if (p != types.end() && p->second.kind == TypeInfo::Pointer && !p->second.element.empty()) t = p->second.element;
+            else if (t.size() > 1 && t.back() == '*') t = trim(t.substr(0, t.size() - 1));
+            else continue;
+            ps[k]->type = t; ps[k]->deref = true; ps[k]->reference = true;
+        }
     }
 }
 

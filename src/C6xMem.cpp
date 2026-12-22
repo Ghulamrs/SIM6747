@@ -56,6 +56,65 @@ bool Memory::useMap(const std::string &name) {
 
 const char *Memory::mapName() { return gCore6x ? "CORE6x" : "C6747"; }
 
+bool Memory::configuration(uint32_t addr) {
+    return addr - 0x01800000u < 0x00800000u || addr - 0x68000000u < 0x00008000u || addr - 0xB0000000u < 0x00008000u;
+}
+
+const char *Memory::peripheralAt(uint32_t addr, uint32_t &base) {
+    struct Block { const char *name; uint32_t base, size; };
+    static const Block blocks[] = {
+        { "INTC", 0x01800000u, 0x10000u },
+        { "the powerdown controller (PDC)", 0x01810000u, 0x1000u },
+        { "the security ID registers", 0x01811000u, 0x1000u },
+        { "the revision ID register", 0x01812000u, 0x1000u },
+        { "IDMA and the EMC", 0x01820000u, 0x10000u },
+        { "the cache controller (L1P, L1D, L2 and MAR)", 0x01840000u, 0x10000u },
+        { "EDMA3 CC", 0x01C00000u, 0x8000u },
+        { "EDMA3 TC0", 0x01C08000u, 0x400u },
+        { "EDMA3 TC1", 0x01C08400u, 0x400u },
+        { "PSC0", 0x01C10000u, 0x1000u },
+        { "PLL0", 0x01C11000u, 0x1000u },
+        { "SYSCFG", 0x01C14000u, 0x1000u },
+        { "Timer64P0", 0x01C20000u, 0x1000u },
+        { "Timer64P1", 0x01C21000u, 0x1000u },
+        { "I2C0", 0x01C22000u, 0x1000u },
+        { "RTC", 0x01C23000u, 0x1000u },
+        { "MMC/SD0", 0x01C40000u, 0x1000u },
+        { "SPI0", 0x01C41000u, 0x1000u },
+        { "UART0", 0x01C42000u, 0x1000u },
+        { "McASP0", 0x01D00000u, 0x3000u },
+        { "McASP1", 0x01D04000u, 0x3000u },
+        { "McASP2", 0x01D08000u, 0x3000u },
+        { "UART1", 0x01D0C000u, 0x1000u },
+        { "UART2", 0x01D0D000u, 0x1000u },
+        { "USB0", 0x01E00000u, 0x10000u },
+        { "UHPI", 0x01E10000u, 0x1000u },
+        { "SPI1", 0x01E12000u, 0x1000u },
+        { "LCDC", 0x01E13000u, 0x1000u },
+        { "the EMAC control module RAM", 0x01E20000u, 0x2000u },
+        { "the EMAC control module", 0x01E22000u, 0x1000u },
+        { "EMAC", 0x01E23000u, 0x1000u },
+        { "MDIO", 0x01E24000u, 0x1000u },
+        { "USB1", 0x01E25000u, 0x1000u },
+        { "GPIO", 0x01E26000u, 0x1000u },
+        { "PSC1", 0x01E27000u, 0x1000u },
+        { "I2C1", 0x01E28000u, 0x1000u },
+        { "eHRPWM0", 0x01F00000u, 0x2000u },
+        { "eHRPWM1", 0x01F02000u, 0x2000u },
+        { "eHRPWM2", 0x01F04000u, 0x2000u },
+        { "eCAP0", 0x01F06000u, 0x1000u },
+        { "eCAP1", 0x01F07000u, 0x1000u },
+        { "eCAP2", 0x01F08000u, 0x1000u },
+        { "eQEP0", 0x01F09000u, 0x1000u },
+        { "eQEP1", 0x01F0A000u, 0x1000u },
+        { "EMIFA's control registers", 0x68000000u, 0x8000u },
+        { "EMIFB's control registers", 0xB0000000u, 0x8000u },
+    };
+    for (const Block &b : blocks)
+        if (addr - b.base < b.size) { base = b.base; return b.name; }
+    return nullptr;
+}
+
 Memory::Memory() : pages_(size_t(1) << (32 - kPageBits)) {}
 
 bool Memory::translate(uint32_t addr, uint32_t &phys) const {

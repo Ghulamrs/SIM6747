@@ -1,48 +1,52 @@
-©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.20
-Release seal, version 1.20, sealed 18-12-2026
+©2026 G. R. Akhtar - SIM6747 (C6747 simulator) 1.21
+Release seal, version 1.21, sealed 22-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 41 files, seal 4CD029AF
+CRC32  size  file - 45 files, seal 4C4C0593
 ------------------------------------------------------------------
 FFA3CCC7     37645  src/Asm.cpp
 7E57EAB1       993  src/Asm.h
-D19B79DB     19196  src/C6xCpu.cpp
-ABF25486      9262  src/C6xCpu.h
+2D80239C     21156  src/C6xCpu.cpp
+A7B3DFB1      9940  src/C6xCpu.h
 03834136     20621  src/C6xDecode.cpp
 5B5F525D      3731  src/C6xDecode.h
 3050C314      3659  src/C6xDis.cpp
 880EFBE4       132  src/C6xDis.h
-B01E8F94     35198  src/C6xExec.cpp
-5DE4649B     19218  src/C6xHost.cpp
+6E26336B     35857  src/C6xExec.cpp
+4863E0B5     19797  src/C6xHost.cpp
 482ACDF1       192  src/C6xHost.h
 9BE41FB7      9013  src/C6xHostIo.cpp
 A500E550      2038  src/C6xHostIo.h
-0CD33A65     15277  src/C6xImage.cpp
-8197DECC      2201  src/C6xImage.h
+D6C94578     15918  src/C6xImage.cpp
+3D90CB80      2417  src/C6xImage.h
 4D5B5319      2241  src/C6xIsa.cpp
 DB035892      4446  src/C6xIsa.h
 4BCE235A     10091  src/C6xLoop.cpp
-4C414C0D      4429  src/C6xMem.cpp
-BC6C633E      2666  src/C6xMem.h
+AAB48A5C      7077  src/C6xMem.cpp
+48D344B9      3340  src/C6xMem.h
 F7D17E62    192663  src/C6xOpcodes.inc
 4F25D777     15678  src/C6xServe.cpp
 178238A7       125  src/C6xServe.h
 1BF4BF78     44974  src/Cpu.cpp
 F4E6E216     10611  src/Cpu.h
-5CCE8731     71322  src/Debug.cpp
-19DA91F2      9757  src/Debug.h
-4179105B      3362  src/DebugC6x.cpp
+367747D9     94042  src/Debug.cpp
+F6854EF6     10489  src/Debug.h
+5BD59421      4146  src/DebugC6x.cpp
 8F3EC285      1023  src/DebugC6x.h
 D76E34AC     16368  src/DebugImage.cpp
 C501EFD2      3465  src/DebugImage.h
-E78202D2      9123  src/DebugVm.cpp
+E6B3A480      9642  src/DebugVm.cpp
 F055D215       299  src/DebugVm.h
-9E36C25F      8677  src/Devices.h
+D9B2DA57     22740  src/Demangle.cpp
+8FCF9E93      1373  src/Demangle.h
+74CEA5A4      8980  src/Devices.h
+1D2E0EF3     45968  src/Expr.cpp
+829DA47B      6919  src/Expr.h
 3BCCE6F2     11235  src/Isa.cpp
 7459317A      2237  src/Isa.h
 27A639F8     11311  src/Macros.h
 82C1DAAD      3582  src/Program.h
 05FC4F27     81899  src/Runtime.cpp
 23AFC0A2      4947  src/Runtime.h
-82AB6DC2      9946  src/main.cpp
+FD3A19C7     10377  src/main.cpp
 ------------------------------------------------------------------
-Sealed on 18-12-2026
+Sealed on 22-12-2026

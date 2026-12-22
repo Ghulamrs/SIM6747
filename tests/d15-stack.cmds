@@ -1,0 +1,4 @@
+# source: d15-stack
+run
+backtrace 2
+continue

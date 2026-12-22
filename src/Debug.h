@@ -2,7 +2,8 @@
 
 // --debug: a debugger session over stdin and stdout, in gdb's words - the subset RIDE's Debug session
 // speaks to gdb (break FILE:LINE, run, continue, next, step, finish, backtrace, frame, print, delete,
-// echo, quit) answered in gdb's shapes, so that an editor built to read gdb reads this unchanged - a fault
+// echo, quit; whatis, x/NFU, info registers) answered in gdb's shapes, so that an editor built to read gdb reads
+// this unchanged - C++'s names demangled (Demangle.h) as gdb shows a function it has no lines for - a fault
 // as gdb's "Program received signal ..." stop, an interrupt as a frame of its own (Debug.cpp). One
 // shell, written once, over the Machine below: vm6747 runs the assembly text under it, sim6747 the
 // linked image (its src/Debug.* is this file, copied).
@@ -24,11 +25,13 @@ int sharedTail(const std::string &a, const std::string &b);
 
 // A function's parameter or local, as the compilers name it with .dwtag (-g): the C spelling of its
 // type, and where it is - offset bytes from the frame's A15, or a symbol's address; deref when that
-// place holds the variable's address (a Shalimar by-reference parameter).
+// place holds the variable's address (a Shalimar by-reference parameter, a C++ reference parameter).
+// reference (1.16): a C++ reference parameter, which the tags give as a pointer - the function's mangled name says
+// which parameters are references (Demangle.h); type is then the type referred to, and the value shown is that.
 struct Variable {
     std::string name, type, symbol;
     int offset = 0;
-    bool param = false, deref = false, global = false;
+    bool param = false, deref = false, global = false, reference = false;
     // a variable of an inner block (DW_TAG_lexical_block): the block's begin and end labels, and once the
     // machine has placed them, the code [lo, hi) it is listed for; unscoped, the whole function
     std::string blockLow, blockHigh;
@@ -118,6 +121,9 @@ public:
     virtual bool isFunctionEntry(uint32_t pc) const = 0;
     virtual uint32_t reg(int r) const = 0;
     virtual void setReg(int r, uint32_t v) = 0;
+    // A control register by its name in capitals - CSR, IER, IFR, ISTP, IRP, NRP, AMR, or TSC, the time-stamp
+    // counter's 64 bits (TSCH:TSCL) - as a halted debugger shows it (1.16); false for a name the machine has not.
+    virtual bool control(const std::string &name, uint64_t &value) const { (void)name; (void)value; return false; }
     // The text of a source line, for the echo gdb prints after a stop - or empty.
     virtual std::string sourceLine(const std::string &file, int line) = 0;
     // -g: the variables of the function entered at entry, or null when the program names none.

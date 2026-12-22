@@ -1,0 +1,43 @@
+# source: d17-expr
+# machine: vm6747
+break main.c:22 if i == 7
+info breakpoints
+run
+print i
+print alice.balance + 1
+print a == 25
+print sizeof(struct account)
+print (char)x
+whatis alice.balance + 1
+whatis a == 25
+whatis sizeof(struct account)
+whatis (char)x
+print p->balance * 2
+print alice.name[0]
+print p->name
+print *p
+print &alice.balance == &p->balance
+print (a + x) / 2
+print x % 7 == 0 || a > 20
+print total > 20 && i < 8
+print (double)a / 2
+print (unsigned char)-1
+print -a
+print nosuch + 1
+print alice.nosuch
+print a / (i - 7)
+print *a
+print alice.name[16]
+print sizeof(struct nosuch)
+break main.c:22 if i ==
+break main.c:22 if i = 3
+condition 1 i == 8
+info breakpoints
+continue
+print i
+condition 1
+info breakpoints
+continue
+print i
+delete
+continue

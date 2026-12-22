@@ -1,0 +1,6 @@
++ ^going down$
++ ^Program received signal SIGSEGV, Segmentation fault: stack overflow below RAM: a 4-byte store at 0x\.{8}, \d+ bytes under the stack's bottom \(0x\.{8}; the stack is 0x100000 bytes, --stack_size\), where the C6747 has no memory\.$
++ ^#0  deeper \(\) at main\.c:\d+$
++ ^#1  0x\.{8} in deeper \(\) at main\.c:11$
++ ^Program terminated with signal SIGSEGV, Segmentation fault\.$
+- ^\[Inferior 1

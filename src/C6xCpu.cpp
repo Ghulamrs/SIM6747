@@ -164,6 +164,7 @@ void Cpu6x::cycleEnd() {
             MemOp &m = memops_[i];
             if (m.at != c || m.store != (pass == 1)) { i++; continue; }
             if (watching && !watches.empty()) watchHit(m.addr, m.size, m.store, m.value);
+            if (Memory::configuration(m.addr)) touchDevice(m.addr, m.size, m.store);
             if (m.size == 4 && (m.addr & 3) == 0 && ::C6747Devices::owns(m.addr)) {
                 // a register of Timer0 or the interrupt controller, in place of memory
                 if (!m.store) writeReg(m.reg, dev_.read(m.addr), m.landAt, m.by);
@@ -312,11 +313,38 @@ void Cpu6x::watchHit(uint32_t addr, unsigned size, bool store, uint64_t value) {
     }
 }
 
+// 1.16 (the full-scale audit's D15): a program's load or store in the configuration space that no device here answers
+// - a block of registers that is not modelled, a register of Timer0's or the controller's that is not, or one of theirs
+// reached by less than a word - is said on stderr, once a block (once a register in a modelled block). Until 1.16 it
+// was plain memory without a word: a loop waiting on UART2's LSR spun for ever.
+void Cpu6x::touchDevice(uint32_t addr, unsigned size, bool store) {
+    const bool word = size == 4 && (addr & 3) == 0;
+    if (word && ::C6747Devices::owns(addr)) return;              // the device's own
+    uint32_t base = addr & ~0xfffu;
+    const char *name = Memory::peripheralAt(addr, base);
+    const bool modelled = name != nullptr && ::C6747Devices::owns(base);
+    if (!saidDevices_.insert(modelled ? (addr & ~3u) : base).second) return;
+    std::fflush(stdout);
+    if (modelled && ::C6747Devices::owns(addr & ~3u))
+        std::fprintf(stderr, "sim6747: %s: a %u-byte %s at 0x%08x is not modelled - only a word reaches the device; this one is plain memory\n",
+                     name, size, store ? "store" : "load", addr);
+    else if (modelled)
+        std::fprintf(stderr, "sim6747: %s: the register at 0x%08x is not modelled - it is plain memory: a read gives what was last written there, or 0\n",
+                     name, addr & ~3u);
+    else if (name != nullptr)
+        std::fprintf(stderr, "sim6747: %s (0x%08x) is not modelled - its registers are plain memory: a read gives what was last written there, or 0\n",
+                     name, base);
+    else
+        std::fprintf(stderr, "sim6747: 0x%08x is in the configuration space but in no block of the C6747's memory map - plain memory here\n", addr);
+    std::fflush(stderr);
+}
+
 void Cpu6x::flushStores() {
     for (size_t i = 0; i < memops_.size(); ) {
         MemOp &m = memops_[i];
         if (!m.store) { i++; continue; }
         if (watching && !watches.empty()) watchHit(m.addr, m.size, true, m.value);
+        if (Memory::configuration(m.addr)) touchDevice(m.addr, m.size, true);
         uint64_t v = m.value;
         // 1.11: routed as cycleEnd's E3 routes it - a word at a Timer0 or interrupt-controller register goes to the
         // device, not into plain memory, so a debugger that reads at a stop just after `TCR = 0x80` leaves the timer

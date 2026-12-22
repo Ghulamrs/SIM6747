@@ -1,0 +1,9 @@
+Breakpoint 1 at 0x........: file main.cpp, line 30.
+Starting program: d16-finish.out
+
+Breakpoint 1, main () at main.cpp:30
+30	    std::printf("%d %d %g %s %d\n", n, t, box.area(), s.c_str(), static_cast<int>(v.size()));
+Run till exit from #0  main () at main.cpp:30
+6 12 9 hello 3
+main returned 7
+[Inferior 1 (process 1) exited with code 07]

@@ -6,7 +6,7 @@ Program received signal SIGSEGV, Segmentation fault: an instruction fetched wher
 13	    return h(3);
 #0  0x........ in ?? ()
 #1  0x........ in main () at main.c:13
-#2  0x........ in _ZN5rts6x7Startup3runEv () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
 #3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
 h = (int (*)(int)) 0x40
 Continuing.

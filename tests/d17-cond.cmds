@@ -1,0 +1,6 @@
+# source: d17-expr
+break main.c:22 if i == 7
+run
+print i
+print total
+continue

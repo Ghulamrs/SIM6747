@@ -1,0 +1,54 @@
+Breakpoint 1 at 0x........: file main.cpp, line 17.
+Breakpoint 2 at 0x........: file main.cpp, line 15.
+Breakpoint 3 at 0x........: file main.cpp, line 12.
+Starting program: d16-shell.out
+
+Breakpoint 1, bump(int&) () at main.cpp:17
+17	static void bump(int &r) { r += 1; }
+r = 5
+$1 = 5
+type = int &
+$2 = 6
+#0  bump(int&) () at main.cpp:17
+#1  0x........ in main () at main.cpp:28
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+Continuing.
+
+Breakpoint 2, twice(int) () at main.cpp:15
+15	static int twice(int v) { return v * 2; }
+#0  twice(int) () at main.cpp:15
+#1  0x........ in main () at main.cpp:29
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+Continuing.
+
+Breakpoint 3, Rect::area() const () at main.cpp:12
+12	    double area() const { return w * h; }
+#0  Rect::area() const () at main.cpp:12
+#1  0x........ in main () at main.cpp:30
+#2  0x........ in rts6x::Startup::run() () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:43
+#3  0x........ in __rts6x_start () at <repo>\toolchain\TI\RTS6x\src\boot\Startup.cpp:50
+#1  0x........ in main () at main.cpp:30
+30	    std::printf("%d %d %g %s %d\n", n, t, box.area(), s.c_str(), static_cast<int>(v.size()));
+$3 = {3, 8, 5}
+$4 = "hello"
+$5 = 8
+$6 = 101 'e'
+type = class vector<int,class allocator<int>>
+type = class basic_string<char,struct char_traits<char>,class allocator<char>>
+$7 = {id = 1, w = 4.5, h = 2}
+v = {3, 8, 5}
+s = "hello"
+box = {id = 1, w = 4.5, h = 2}
+n = 6
+t = 12
+Breakpoint 4 at 0x........: file main.cpp, line 31.
+Continuing.
+6 12 9 hello 3
+
+Breakpoint 4, main () at main.cpp:31
+31	    return 7;
+32	}
+main returned 7
+[Inferior 1 (process 1) exited with code 07]

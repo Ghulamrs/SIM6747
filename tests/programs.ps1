@@ -27,10 +27,10 @@ $work = Join-Path $env:TEMP 'sim6747-programs'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory $work | Out-Null
 $cmd = Join-Path $work 'ti-link.cmd'
-@('--rom_model', '--stack_size=0x100000', '--heap_size=0x1000000', '--args=0x1000', 'MEMORY', '{', '    RAM : origin = 0xC0000000, length = 0x04000000', '}',
-  'SECTIONS', '{', '    .text        > RAM', '    .const       > RAM', '    .data        > RAM', '    .bss         > RAM',
+@('--rom_model', '--stack_size=0x100000', '--heap_size=0x1000000', '--args=0x1000', 'MEMORY', '{', '    STACK : origin = 0xC0000000, length = 0x01000000', '    RAM   : origin = 0xC1000000, length = 0x03000000', '}',
+  'SECTIONS', '{', '    .stack       > STACK', '    .text        > RAM', '    .const       > RAM', '    .data        > RAM', '    .bss         > RAM',
   '    .far         > RAM', '    .fardata     > RAM', '    .neardata    > RAM', '    .rodata      > RAM', '    .cinit       > RAM',
-  '    .init_array  > RAM', '    .switch      > RAM', '    .cio         > RAM', '    .stack       > RAM', '    .sysmem      > RAM',
+  '    .init_array  > RAM', '    .switch      > RAM', '    .cio         > RAM', '    .sysmem      > RAM',
   '    .args        > RAM', '    .vm6747.eh   > RAM', '    .c6xabi.exidx > RAM', '    .c6xabi.extab > RAM', '    vectors      > RAM', '}') |
     Set-Content -Encoding ASCII $cmd
 

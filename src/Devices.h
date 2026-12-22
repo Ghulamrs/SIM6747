@@ -35,6 +35,12 @@ public:
 
     uint32_t read(uint32_t a) {
         used_ = true;
+        return peek(a);
+    }
+
+    // What a read gives, without the read (sim6747 1.16): no register here changes when it is read, but a program's read
+    // marks the devices in use (from then on each cycle clocks them); a debugger's look leaves that as it was.
+    uint32_t peek(uint32_t a) const {
         if (a >= Timer0Base) {
             switch (a - Timer0Base) {
             case 0x00: return 0x44720211u;                 // REVID

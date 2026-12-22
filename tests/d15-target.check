@@ -1,0 +1,36 @@
++ ^table 10 -2 300 70000$
++ ^Breakpoint 1, main \(\) at main\.c:15$
++ ^A0\s+0x
++ ^B31\s+0x
++ ^pc\s+0x
++ ^CSR\s+0x[0-9a-f.]+\s+\d+$
++ ^IER\s+0x[0-9a-f.]+\s+\d+$
++ ^IFR\s+0x[0-9a-f.]+\s+\d+$
++ ^ISTP\s+0x[0-9a-f.]+\s+\d+$
++ ^IRP\s+0x[0-9a-f.]+\s+\d+$
++ ^NRP\s+0x[0-9a-f.]+\s+\d+$
++ ^AMR\s+0x[0-9a-f.]+\s+\d+$
++ ^TSC\s+0x[0-9a-f.]+\s+\d+$
++ ^CSR\s+0x
++ ^IER\s+0x
++ ^TSC\s+0x
++ ^pc\s+0x
++ ^A4\s+0x
++ ^\$1 = \d+$
++ ^\$2 = 0$
++ ^type = unsigned long long$
++ ^\$CSR is read only here
++ ^0x\.{8}:\t0x\.{8}\t0x\.{8}\t0x\.{8}\t0x\.{8}$
++ ^0x\.{8}:\t10\t-2\t300\t70000$
++ ^0x\.{8}:\t10\t0$
++ ^0x\.{8}:\t0x0a\t0x00\t0x00\t0x00\t0xfe\t0xff\t0xff\t0xff$
++ ^0x\.{8}:\t10\t4294967294\t300\t70000$
++ ^0x\.{8}:\t"hi there"$
++ ^0x\.{8}:\t104 'h'\t105 'i'\t32 ' '$
++ ^0x\.{8}:\t012\t037777777776$
++ ^0x\.{8}:\t00000000000000000000000000001010$
++ ^0x\.{8}:\t-8589934582\t300647710720300$
++ ^Undefined output format "q"\.$
++ ^sent 3$
++ ^\[Inferior 1 \(process 1\) exited normally\]$
+! ^sim6747: UART2 \(0x01d0d000\) is not modelled - its registers are plain memory

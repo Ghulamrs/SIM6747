@@ -122,6 +122,14 @@ public:
     bool isFunctionEntry(uint32_t pc) const override { return functions_.count(pc) != 0; }
     uint32_t reg(int r) const override { return cpu_.landedReg(r); }
     void setReg(int r, uint32_t v) override { cpu_.setReg(r, v); }
+    // vm6747 1.11: the control registers as MVC would read them, the time-stamp counter the cycles since the start
+    bool control(const std::string &name, uint64_t &value) const override {
+        if (name == "TSC") { value = cpu_.cycle(); return true; }
+        const int r = Cpu::controlRegister(name);
+        if (r < 0) return false;
+        value = r == Cpu::TSCL ? static_cast<uint32_t>(cpu_.cycle()) : r == Cpu::TSCH ? static_cast<uint32_t>(cpu_.cycle() >> 32) : cpu_.landedReg(r);
+        return true;
+    }
     std::string sourceLine(const std::string &file, int line) override {
         std::map<std::string, std::vector<std::string> >::iterator f = sources_.find(file);
         if (f == sources_.end()) {

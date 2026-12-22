@@ -98,6 +98,14 @@ static bool loadElf(const std::vector<uint8_t> &f, Image &img, std::string &why)
         Section sec;
         sec.name = str(shstrndx, s.name);
         sec.addr = s.addr;
+        // A section loaded apart from where it runs (load = DDR, run = L2RAM): its segment gives the load
+        // address, and a loader puts the bytes there - the program copies them (copy_in, a copy table).
+        for (unsigned p = 0; p < u16(f, 44) && u32(f, 28) != 0; p++) {
+            size_t o = u32(f, 28) + size_t(p) * u16(f, 42);
+            if (o + 32 > f.size()) break;
+            uint32_t vaddr = u32(f, o + 8), paddr = u32(f, o + 12), memsz = u32(f, o + 20);
+            if (u32(f, o) == 1 && vaddr != paddr && s.addr >= vaddr && s.addr - vaddr < memsz) { sec.apart = true; sec.load = paddr + (s.addr - vaddr); }
+        }
         sec.size = s.size;
         sec.code = (s.flags & SHF_EXEC) != 0;
         if (s.type != SHT_NOBITS) {

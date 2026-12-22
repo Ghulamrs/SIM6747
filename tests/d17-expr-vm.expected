@@ -1,0 +1,55 @@
+Breakpoint 1 at 0x........: file main.c, line 22.
+Num     Type           Disp Enb Address    What
+1       breakpoint     keep y   0x........ in main at main.c:22
+	stop only if i == 7
+Starting program: main.s
+
+Breakpoint 1, main () at main.c:22
+22	        total += i;
+$1 = 7
+$2 = 101.5
+$3 = 1
+$4 = 32
+$5 = 65 'A'
+type = double
+type = int
+type = unsigned int
+type = char
+$6 = 201
+$7 = 65 'A'
+$8 = "Alice"
+$9 = {name = "Alice", balance = 100.5, id = 7}
+$10 = 1
+$11 = 173
+$12 = 1
+$13 = 1
+$14 = 12.5
+$15 = 255
+$16 = -25
+No symbol "nosuch" in current context.
+There is no member named nosuch.
+Division by zero
+Attempt to take contents of a non-pointer value.
+Index 16 is out of range: the array has 16 elements.
+No struct type named nosuch.
+A syntax error in expression, near `'.
+'=' changes the program: a watch or a condition only reads it (set a variable with the debugger's own command)
+Num     Type           Disp Enb Address    What
+1       breakpoint     keep y   0x........ in main at main.c:22
+	stop only if i == 8
+Continuing.
+
+Breakpoint 1, main () at main.c:22
+22	        total += i;
+$17 = 8
+Breakpoint 1 now unconditional.
+Num     Type           Disp Enb Address    What
+1       breakpoint     keep y   0x........ in main at main.c:22
+Continuing.
+
+Breakpoint 1, main () at main.c:22
+22	        total += i;
+$18 = 9
+Continuing.
+25 321 45 100.5
+[Inferior 1 (process 1) exited normally]

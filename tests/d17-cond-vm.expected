@@ -1,0 +1,10 @@
+Breakpoint 1 at 0x........: file main.c, line 22.
+Starting program: main.s
+
+Breakpoint 1, main () at main.c:22
+22	        total += i;
+$1 = 7
+$2 = 21
+Continuing.
+25 321 45 100.5
+[Inferior 1 (process 1) exited normally]
