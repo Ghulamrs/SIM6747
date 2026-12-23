@@ -1,6 +1,6 @@
 #pragma once
 
-// --debug: a debugger session over stdin and stdout, in gdb's words - the subset RIDE's Debug session
+// --debug: a debugger session over stdin and stdout, in gdb's words - the subset the IDE's Debug session
 // speaks to gdb (break FILE:LINE, run, continue, next, step, finish, backtrace, frame, print, delete,
 // echo, quit; whatis, x/NFU, info registers) answered in gdb's shapes, so that an editor built to read gdb reads
 // this unchanged - C++'s names demangled (Demangle.h) as gdb shows a function it has no lines for - a fault

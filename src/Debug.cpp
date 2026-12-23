@@ -2,7 +2,7 @@
 // way gdb reports it - "Breakpoint 1, main () at t.c:6" then "6\t<the line>", a step that stays in
 // its function as the echo alone, a step that lands in another as "f () at t.c:3" first, the end as
 // "[Inferior 1 (process 1) exited normally]" or "... with code 03" (octal, as gdb) - because that is
-// what RIDE's debugger.cpp parses for gdb, and one parser serving three engines is the whole point.
+// what White's debugger.cpp parses for gdb, and one parser serving three engines is the whole point.
 //
 // A call stack the machine never keeps is kept here: a frame is pushed when the program counter
 // reaches a function's first instruction, with B3 - the return address, landed by then - beside
